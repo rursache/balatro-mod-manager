@@ -677,22 +677,36 @@ pub struct TrackPlan {
     pub warnings: Vec<String>,
 }
 
+pub const LEGACY_OFFLINE: &str = "Legacy Multiplayer stopped working when its server went offline, install Multiplayer API instead";
+
 pub fn plan_track(
     detection: &Detection,
     packages: &[TsPackage],
     track: Track,
     gamemodes: &[String],
 ) -> Result<TrackPlan, String> {
-    build_plan(detection, packages, track, gamemodes, true)
+    if track == Track::Legacy {
+        return Err(LEGACY_OFFLINE.into());
+    }
+    build_plan(detection, packages, track, gamemodes)
 }
 
-/// `switching` plans the removal of the other track, the legacy upgrade leaves it alone
+pub fn plan_legacy_switch(
+    detection: &Detection,
+    packages: &[TsPackage],
+    gamemodes: &[String],
+) -> Result<TrackPlan, String> {
+    if !detection.has(Track::Legacy) {
+        return Err("Legacy Multiplayer is not installed".into());
+    }
+    build_plan(detection, packages, Track::Api, gamemodes)
+}
+
 fn build_plan(
     detection: &Detection,
     packages: &[TsPackage],
     track: Track,
     gamemodes: &[String],
-    switching: bool,
 ) -> Result<TrackPlan, String> {
     let root = thunderstore::find_package(packages, track.package()).ok_or_else(|| {
         format!(
@@ -703,10 +717,6 @@ fn build_plan(
     if thunderstore::latest_active_version(root).is_none() {
         return Err(format!("{} has no active version", root.full_name));
     }
-    if track == Track::Legacy && !gamemodes.is_empty() {
-        return Err("Game modes need the MultiplayerAPI track".into());
-    }
-
     let mut warnings = Vec::new();
     if root.is_deprecated {
         warnings.push(format!("{} is deprecated on Thunderstore", root.full_name));
@@ -729,15 +739,7 @@ fn build_plan(
         Track::Legacy => Track::Api,
         Track::Api => Track::Legacy,
     };
-    let preview = if switching {
-        uninstall_preview(detection, packages, other)
-    } else {
-        UninstallPreview {
-            track: other,
-            remove: Vec::new(),
-            keep: Vec::new(),
-        }
-    };
+    let preview = uninstall_preview(detection, packages, other);
     if let Some(checkout) = preview.keep.iter().find(|k| k.role != Role::Gamemode) {
         return Err(format!(
             "{} is a git checkout of {}, remove it yourself before switching tracks",
@@ -755,15 +757,7 @@ fn build_plan(
         .remove
         .into_iter()
         .map(|r| Removal {
-            reason: match (track, r.role) {
-                (Track::Legacy, Role::Gamemode) => "game modes need MultiplayerAPI".into(),
-                (Track::Legacy, _) => {
-                    "MultiplayerAPI cannot be installed next to legacy Multiplayer".into()
-                }
-                (Track::Api, _) => {
-                    "legacy Multiplayer cannot be installed next to MultiplayerAPI".into()
-                }
-            },
+            reason: "legacy Multiplayer cannot be installed next to MultiplayerAPI".into(),
             ..r
         })
         .collect();
@@ -792,18 +786,6 @@ fn build_plan(
         replace,
         warnings,
     })
-}
-
-/// Upgrade of a manual legacy install (the old GitHub release) to the official package,
-/// leaves the other track alone and the old folder goes only after the install succeeded
-pub fn plan_legacy_migration(
-    detection: &Detection,
-    packages: &[TsPackage],
-) -> Result<TrackPlan, String> {
-    if detection.legacy_manual().is_none() {
-        return Err("There is no manual Multiplayer install to upgrade".into());
-    }
-    build_plan(detection, packages, Track::Legacy, &[], false)
 }
 
 fn removed_with(track: Track, role: Role) -> bool {
@@ -1736,24 +1718,11 @@ mod tests {
         speedrun_package(&mods);
         let detection = detect(&scan_mods_dir(&mods), &[], &packages);
 
-        let plan = plan_track(&detection, &packages, Track::Legacy, &[]).expect("plan");
-        assert_eq!(plan.packages, [LEGACY_PACKAGE]);
-        assert!(plan.needs_confirmation);
-        let removed: Vec<(Role, &str)> = plan
-            .remove
-            .iter()
-            .map(|r| (r.role, r.folder.as_str()))
-            .collect();
         assert_eq!(
-            removed,
-            [
-                (Role::Api, "BalatroMultiplayer-MultiplayerAPI"),
-                (Role::Gamemode, "BalatroMultiplayer-MultiplayerSpeedrun")
-            ]
+            plan_track(&detection, &packages, Track::Legacy, &[]),
+            Err(LEGACY_OFFLINE.to_string())
         );
-        assert!(plan.replace.is_empty());
 
-        // Updating the installed track needs no confirmation
         let plan = plan_track(
             &detection,
             &packages,
@@ -1767,15 +1736,6 @@ mod tests {
         );
         assert!(!plan.needs_confirmation && plan.remove.is_empty());
 
-        assert!(
-            plan_track(
-                &detection,
-                &packages,
-                Track::Legacy,
-                &["MultiplayerSpeedrun".into()]
-            )
-            .is_err()
-        );
         assert!(plan_track(&detection, &packages, Track::Api, &["Nope".into()]).is_err());
         assert!(plan_track(&detection, &[], Track::Api, &[]).is_err());
 
@@ -1818,12 +1778,6 @@ mod tests {
         );
         assert_eq!(folders(&preview.keep), ["MyMPAddon", "MyMPMode"]);
 
-        // Switching to legacy removes the same official copies and keeps the rest
-        let plan = plan_track(&detection, &packages, Track::Legacy, &[]).expect("plan");
-        assert_eq!(folders(&plan.remove), folders(&preview.remove));
-        assert_eq!(plan.warnings.len(), 2);
-
-        // A git checkout of the API itself is never deleted, a switch is refused
         std::fs::create_dir_all(mods.join("BalatroMultiplayer-MultiplayerAPI/.git")).unwrap();
         let detection = detect(&scan_mods_dir(&mods), &[], &packages);
         let preview = uninstall_preview(&detection, &packages, Track::Api);
@@ -1831,7 +1785,6 @@ mod tests {
             folders(&preview.remove),
             ["BalatroMultiplayer-MultiplayerSpeedrun"]
         );
-        assert!(plan_track(&detection, &packages, Track::Legacy, &[]).is_err());
     }
 
     #[test]
@@ -1881,7 +1834,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_github_install_migrates_to_the_official_package() {
+    fn legacy_switch_replaces_legacy_with_the_api() {
         let td = tempfile::tempdir().unwrap();
         let mods = td.path().join("Mods");
         let legacy = legacy_github(&mods);
@@ -1890,21 +1843,18 @@ mod tests {
         legacy_row.orphaned = true;
         let detection = detect(&scan_mods_dir(&mods), &[legacy_row], &packages);
 
-        let plan = plan_legacy_migration(&detection, &packages).expect("plan");
-        assert_eq!(plan.track, Track::Legacy);
-        assert_eq!(plan.packages, [LEGACY_PACKAGE]);
-        assert!(!plan.needs_confirmation && plan.remove.is_empty());
-        assert_eq!(plan.replace.len(), 1);
-        assert_eq!(plan.replace[0].tracked_name.as_deref(), Some("Multiplayer"));
-        assert_eq!(plan.replace[0].replaced_by.as_deref(), Some(LEGACY_PACKAGE));
-        assert_eq!(plan.replace[0].path, legacy.to_string_lossy());
-
-        // Switching to the API removes the manual copy instead, after confirmation
-        let plan = plan_track(&detection, &packages, Track::Api, &[]).expect("plan");
+        let modes = ["MultiplayerSpeedrun".to_string()];
+        let plan = plan_legacy_switch(&detection, &packages, &modes).expect("plan");
+        assert_eq!(plan.track, Track::Api);
+        assert_eq!(
+            plan.packages,
+            [API_PACKAGE, "BalatroMultiplayer-MultiplayerSpeedrun"]
+        );
         assert!(plan.needs_confirmation);
+        assert_eq!(plan.remove.len(), 1);
         assert_eq!(plan.remove[0].folder, "Multiplayer");
+        assert_eq!(plan.remove[0].tracked_name.as_deref(), Some("Multiplayer"));
 
-        // Nothing to migrate once the official package is installed
         let official = mods.join("BalatroMultiplayer-Multiplayer");
         write(
             &official.join("Multiplayer.json"),
@@ -1916,11 +1866,13 @@ mod tests {
         );
         std::fs::remove_dir_all(&legacy).unwrap();
         let detection = detect(&scan_mods_dir(&mods), &[], &packages);
-        assert!(detection.legacy_manual().is_none());
-        assert!(plan_legacy_migration(&detection, &packages).is_err());
-        let info = track_info(&detection, &packages, Track::Legacy);
-        assert_eq!(info.installed_version.as_deref(), Some("0.5.7"));
-        assert!(!info.update_available);
+        let plan = plan_legacy_switch(&detection, &packages, &[]).expect("plan");
+        assert_eq!(plan.packages, [API_PACKAGE]);
+        assert_eq!(plan.remove[0].folder, "BalatroMultiplayer-Multiplayer");
+
+        std::fs::remove_dir_all(&official).unwrap();
+        let detection = detect(&scan_mods_dir(&mods), &[], &packages);
+        assert!(plan_legacy_switch(&detection, &packages, &[]).is_err());
     }
 
     fn readiness_for(

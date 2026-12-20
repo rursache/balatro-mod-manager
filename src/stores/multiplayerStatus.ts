@@ -8,3 +8,5 @@ export const multiplayerStatusStore = writable<MultiplayerStatus | null>(null);
 export const multiplayerUninstallRequest = writable<{ track: Track } | null>(
   null,
 );
+
+export const multiplayerSwitchRequest = writable(false);

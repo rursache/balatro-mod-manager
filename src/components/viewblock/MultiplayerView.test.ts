@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/svelte";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MultiplayerView from "./MultiplayerView.svelte";
 import { openExternal } from "$lib/opener";
@@ -6,6 +12,7 @@ import { isModalOpen, resetModalStack } from "../../utils/modalStack";
 import { get } from "svelte/store";
 import {
   multiplayerStatusStore,
+  multiplayerSwitchRequest,
   multiplayerUninstallRequest,
 } from "../../stores/multiplayerStatus";
 import type { MultiplayerStatus, TrackPlan } from "../../utils/multiplayer";
@@ -51,9 +58,16 @@ if (!("animate" in Element.prototype)) {
   });
 }
 
+const pvpMode = modeFixture({
+  full_name: "BalatroMultiplayer-MultiplayerPvP",
+  mod_id: "MultiplayerPvP",
+  title: "PvP",
+});
+
 const legacyInstalled = (): MultiplayerStatus =>
   statusFixture({
     active_track: "legacy",
+    gamemodes: [modeFixture(), pvpMode],
     tracks: [
       trackFixture({
         track: "legacy",
@@ -106,6 +120,7 @@ function mockBackend(
           warnings: [],
         };
       case "multiplayer_install":
+      case "multiplayer_migrate_legacy":
         return {
           track: "api",
           installed: [],
@@ -121,7 +136,7 @@ function mockBackend(
 
 async function renderView() {
   const result = render(MultiplayerView);
-  await screen.findByRole("radiogroup", { name: /multiplayer track/i });
+  await screen.findByRole("heading", { name: "Game modes" });
   return result;
 }
 
@@ -194,18 +209,6 @@ describe("MultiplayerView", () => {
     expect(speedrun?.getAttribute("aria-checked")).toBe("true");
   });
 
-  it("disables every mode while the legacy track is selected", async () => {
-    mockBackend(legacyInstalled());
-    await renderView();
-
-    for (const mode of screen.getAllByRole("checkbox")) {
-      expect(mode.hasAttribute("disabled")).toBe(true);
-    }
-    expect(
-      screen.getByText("Game modes need the Multiplayer API track"),
-    ).toBeTruthy();
-  });
-
   it("disables modes when Thunderstore is unavailable", async () => {
     mockBackend(
       statusFixture({ listing_available: false, listing_error: "offline" }),
@@ -223,51 +226,93 @@ describe("MultiplayerView", () => {
     ).toBe(true);
   });
 
-  it("asks for confirmation before switching tracks", async () => {
+  it("switches legacy Multiplayer to the API with PvP after a confirmation", async () => {
     mockBackend(legacyInstalled(), { multiplayer_plan: switchPlan });
     await renderView();
 
+    const banner = screen.getByTestId("legacy-switch");
+    expect(banner.textContent).toContain("v0.5.7 no longer works");
     await fireEvent.click(
-      screen.getByRole("radio", { name: /multiplayer api/i }),
-    );
-    await fireEvent.click(
-      screen.getByRole("button", { name: /switch to this track/i }),
+      within(banner).getByRole("button", {
+        name: /switch to multiplayer api/i,
+      }),
     );
 
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("Switch to Multiplayer API?");
+    expect(dialog.textContent).toContain("and PvP");
     expect(dialog.textContent).toContain("Multiplayer");
-    expect(invoked("multiplayer_install")).toHaveLength(0);
+    expect(invoked("multiplayer_plan")[0][1]).toEqual({
+      track: "api",
+      gamemodes: ["BalatroMultiplayer-MultiplayerPvP"],
+    });
+    expect(invoked("multiplayer_migrate_legacy")).toHaveLength(0);
 
     await fireEvent.click(
-      screen.getByRole("button", { name: /switch tracks/i }),
+      within(dialog).getByRole("button", { name: /^switch$/i }),
     );
 
-    await waitFor(() => expect(invoked("multiplayer_install")).toHaveLength(1));
-    expect(invoked("multiplayer_install")[0][1]).toEqual({
-      track: "api",
-      gamemodes: [],
-      confirmRemoval: true,
+    await waitFor(() =>
+      expect(invoked("multiplayer_migrate_legacy")).toHaveLength(1),
+    );
+    expect(invoked("multiplayer_migrate_legacy")[0][1]).toEqual({
+      gamemodes: ["BalatroMultiplayer-MultiplayerPvP"],
       installSteamodded: false,
+    });
+    expect(invoked("multiplayer_install")).toHaveLength(0);
+  });
+
+  it("ticks PvP for the switch and follows the ticked modes", async () => {
+    mockBackend(legacyInstalled(), { multiplayer_plan: switchPlan });
+    await renderView();
+
+    const modes = screen.getAllByRole("checkbox");
+    const pvp = modes.find((m) => m.textContent?.includes("PvP"))!;
+    const speedrun = modes.find((m) => m.textContent?.includes("Speedrun"))!;
+    expect(pvp.getAttribute("aria-checked")).toBe("true");
+    await fireEvent.click(pvp);
+    await fireEvent.click(speedrun);
+    expect(screen.getByTestId("legacy-switch").textContent).toContain(
+      "with Speedrun",
+    );
+
+    await fireEvent.click(
+      within(screen.getByTestId("legacy-switch")).getByRole("button", {
+        name: /switch to multiplayer api/i,
+      }),
+    );
+    await screen.findByRole("dialog");
+    expect(invoked("multiplayer_plan")[0][1]).toEqual({
+      track: "api",
+      gamemodes: ["BalatroMultiplayer-MultiplayerSpeedrun"],
     });
   });
 
-  it("does not switch tracks when the confirmation is cancelled", async () => {
+  it("does not switch when the confirmation is cancelled", async () => {
     mockBackend(legacyInstalled(), { multiplayer_plan: switchPlan });
     await renderView();
 
     await fireEvent.click(
-      screen.getByRole("radio", { name: /multiplayer api/i }),
-    );
-    await fireEvent.click(
-      screen.getByRole("button", { name: /switch to this track/i }),
+      within(screen.getByTestId("legacy-switch")).getByRole("button", {
+        name: /switch to multiplayer api/i,
+      }),
     );
     await screen.findByRole("dialog");
     expect(isModalOpen()).toBe(true);
     await fireEvent.keyDown(window, { key: "Escape" });
 
     await waitFor(() => expect(isModalOpen()).toBe(false));
-    expect(invoked("multiplayer_install")).toHaveLength(0);
+    expect(invoked("multiplayer_migrate_legacy")).toHaveLength(0);
+  });
+
+  it("starts the switch the startup alert asked for", async () => {
+    mockBackend(legacyInstalled(), { multiplayer_plan: switchPlan });
+    multiplayerSwitchRequest.set(true);
+    await renderView();
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("Switch to Multiplayer API?");
+    expect(get(multiplayerSwitchRequest)).toBe(false);
   });
 
   it("shares its status with the Installed cards", async () => {
@@ -382,7 +427,7 @@ describe("MultiplayerView", () => {
     });
   });
 
-  it("offers the Thunderstore upgrade for a manual legacy install", async () => {
+  it("offers the switch for a manual GitHub copy", async () => {
     mockBackend(
       statusFixture({
         active_track: "legacy",
@@ -393,40 +438,22 @@ describe("MultiplayerView", () => {
             installed: true,
             official: false,
             installed_version: "0.5.4",
-            update_available: true,
           }),
           trackFixture({ track: "api" }),
         ],
       }),
-      {
-        multiplayer_migrate_legacy: {
-          track: "legacy",
-          installed: [],
-          removed: [],
-          plans: [],
-          warnings: [],
-        },
-      },
     );
     await renderView();
 
-    const banner = screen.getByTestId("legacy-migration");
-    expect(banner.textContent).toContain("v0.5.4");
-    await fireEvent.click(
-      screen.getByRole("button", {
-        name: /upgrade to the thunderstore version/i,
-      }),
-    );
-    await waitFor(() =>
-      expect(invoked("multiplayer_migrate_legacy")).toHaveLength(1),
-    );
+    expect(screen.getByTestId("legacy-switch").textContent).toContain("v0.5.4");
   });
 
-  it("hides the upgrade banner for the official package", async () => {
-    mockBackend(legacyInstalled());
+  it("shows no legacy banner without legacy Multiplayer", async () => {
+    mockBackend(statusFixture());
     await renderView();
 
-    expect(screen.queryByTestId("legacy-migration")).toBeNull();
+    expect(screen.queryByTestId("legacy-switch")).toBeNull();
+    expect(screen.queryByRole("radiogroup")).toBeNull();
   });
 
   it("shows readiness checks with a Lovely row", async () => {

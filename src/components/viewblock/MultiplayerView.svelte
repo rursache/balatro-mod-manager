@@ -27,16 +27,15 @@
   import { lovelyPopupStore } from "../../stores/modStore";
   import {
     multiplayerStatusStore,
+    multiplayerSwitchRequest,
     multiplayerUninstallRequest,
   } from "../../stores/multiplayerStatus";
   import { trapModal } from "../../utils/modalStack";
   import { launchBalatro } from "../../utils/launch";
   import {
-    TRACKS,
-    defaultTrack,
     gamemodesFor,
     isModeSelectable,
-    legacyMigration,
+    legacySwitch,
     lovelyCheck,
     primaryAction,
     removalLabel,
@@ -66,24 +65,23 @@
         installSteamodded: boolean;
       }
     | {
-        kind: "migrate";
+        kind: "switch";
+        gamemodes: string[];
+        remove: Removal[];
         steamodded: string | null;
         installSteamodded: boolean;
       }
     | { kind: "uninstall"; track: Track; removes: string[]; keeps: Removal[] };
 
-  const TRACK_NOTES: Record<Track, string> = {
-    legacy: "The classic Multiplayer mod, casual lobbies without extra modes",
-    api: "The new Multiplayer API with game modes, needs Steam running",
-  };
+  const API_NOTE = "Multiplayer lobbies and game modes, needs Steam running";
 
   let status = $state<MultiplayerStatus | null>(null);
   let loadError = $state<string | null>(null);
   let loading = $state(true);
   let busy = $state<Busy | null>(null);
-  let selectedTrack = $state<Track>("api");
-  let trackChosen = false;
+  const selectedTrack: Track = "api";
   let selectedModes = $state<string[]>([]);
+  let modesTouched = false;
   let confirm = $state<Confirm | null>(null);
   let lovelyRequirement = $state<LovelyRequirement | null>(null);
   let lovelyInstalled = $state<boolean | null>(null);
@@ -96,11 +94,8 @@
   let action = $derived(
     status ? primaryAction(status, selectedTrack, selectedModes) : null,
   );
-  let migration = $derived(status ? legacyMigration(status) : null);
-  // The banner and the primary button run the same upgrade for a manual legacy copy
-  let upgradeInstead = $derived(
-    action?.kind === "replace" && selectedTrack === "legacy" && !!migration,
-  );
+  let legacy = $derived(status ? legacySwitch(status) : null);
+  let switchModes = $derived(modeTitles(selectedModes));
   let installedTrack = $derived(
     status
       ? (status.active_track ??
@@ -113,6 +108,13 @@
       ? [...status.readiness, lovelyCheck(lovelyRequirement, lovelyInstalled)]
       : [],
   );
+
+  function modeTitles(names: string[]): string[] {
+    if (!status) return [];
+    return status.gamemodes
+      .filter((m) => !!m.full_name && names.includes(m.full_name))
+      .map((m) => m.title);
+  }
 
   function errorText(error: unknown): string {
     return error instanceof Error ? error.message : String(error);
@@ -131,8 +133,7 @@
   }
 
   async function refreshLovely(current: MultiplayerStatus) {
-    const track = installedTrack ?? selectedTrack;
-    const info = trackInfo(current, track);
+    const info = trackInfo(current, selectedTrack);
     const [plan, installed] = await Promise.all([
       info && current.listing_available
         ? packagePlan(info.full_name)
@@ -146,12 +147,12 @@
 
   async function loadStatus() {
     try {
-      const next = await invoke<MultiplayerStatus>("multiplayer_status");
+      const next = await invoke<MultiplayerStatus | null>("multiplayer_status");
       if (destroyed) return;
+      if (!next) throw new Error("the backend returned no status");
       status = next;
       multiplayerStatusStore.set(next);
       loadError = null;
-      if (!trackChosen) selectedTrack = defaultTrack(next);
       selectedModes = selectedModes.filter((name) =>
         next.gamemodes.some(
           (m) =>
@@ -159,6 +160,10 @@
             isModeSelectable(m, "api", next.listing_available),
         ),
       );
+      const offer = legacySwitch(next);
+      if (offer && !modesTouched && selectedModes.length === 0) {
+        selectedModes = offer.gamemodes;
+      }
       void refreshLovely(next);
     } catch (error) {
       if (destroyed) return;
@@ -184,17 +189,12 @@
     }
   }
 
-  function selectTrack(track: Track) {
-    trackChosen = true;
-    selectedTrack = track;
-    if (status) void refreshLovely(status);
-  }
-
   function toggleMode(mode: GameModeInfo) {
     if (!status || !mode.full_name) return;
     if (!isModeSelectable(mode, selectedTrack, status.listing_available))
       return;
     const name = mode.full_name;
+    modesTouched = true;
     selectedModes = selectedModes.includes(name)
       ? selectedModes.filter((n) => n !== name)
       : [...selectedModes, name];
@@ -281,53 +281,67 @@
     }
   }
 
-  async function startMigration() {
-    if (!status || busy || !migration?.available) return;
-    const info = trackInfo(status, "legacy");
+  async function startSwitch() {
+    if (!status || busy || !legacy?.available) return;
+    const api = trackInfo(status, "api");
+    if (!api) return;
+    const gamemodes = gamemodesFor(status, "api", selectedModes);
     busy = "migrate";
-    const plan = info ? await packagePlan(info.full_name) : null;
-    if (plan?.steamodded && !plan.steamodded.satisfied) {
+    try {
+      const [plan, rootPlan] = await Promise.all([
+        invoke<TrackPlan>("multiplayer_plan", { track: "api", gamemodes }),
+        packagePlan(api.full_name),
+      ]);
+      const needsSteamodded =
+        !!rootPlan?.steamodded && !rootPlan.steamodded.satisfied;
       confirm = {
-        kind: "migrate",
-        steamodded: steamoddedMinimum([plan]) ?? "",
+        kind: "switch",
+        gamemodes,
+        remove: plan.remove,
+        steamodded: needsSteamodded
+          ? (steamoddedMinimum([rootPlan]) ?? "")
+          : null,
         installSteamodded: true,
       };
+    } catch (error) {
+      addMessage(`Could not plan the switch: ${errorText(error)}`, "error");
+    } finally {
       busy = null;
-      return;
     }
-    await runMigration(false);
   }
 
-  async function runMigration(installSteamodded: boolean) {
+  async function runSwitch(gamemodes: string[], installSteamodded: boolean) {
     busy = "migrate";
     try {
       const result = await invoke<MultiplayerInstallResult>(
         "multiplayer_migrate_legacy",
-        { installSteamodded },
+        { gamemodes, installSteamodded },
       );
       addMessage(
-        "Multiplayer now comes from the official Thunderstore package",
+        "Switched to Multiplayer API, legacy Multiplayer is removed",
         "success",
       );
       reportWarnings(result.warnings);
       reportLovely(result.plans);
     } catch (error) {
-      addMessage(`Upgrade failed: ${errorText(error)}`, "error");
+      addMessage(
+        `Could not switch to Multiplayer API: ${errorText(error)}`,
+        "error",
+      );
     } finally {
       await loadStatus();
       busy = null;
     }
   }
 
-  function startUninstall() {
+  function startUninstall(track: Track = selectedTrack) {
     if (!status || busy) return;
-    const info = trackInfo(status, selectedTrack);
+    const info = trackInfo(status, track);
     if (!info?.installed) return;
-    // The backend decides what goes, the dialog names exactly those folders
-    const preview = status.uninstall.find((p) => p.track === selectedTrack);
+    const preview = status.uninstall.find((p) => p.track === track);
     confirm = {
       kind: "uninstall",
-      track: selectedTrack,
+      track,
       removes: (preview?.remove ?? []).map(removalLabel),
       keeps: preview?.keep ?? [],
     };
@@ -357,17 +371,17 @@
     }
   }
 
-  // An Installed card asked to uninstall a track, confirm it here with the exact preview
   $effect(() => {
     const request = $multiplayerUninstallRequest;
     if (!request || !status || busy) return;
     multiplayerUninstallRequest.set(null);
-    const current = status;
-    untrack(() => {
-      if (!trackInfo(current, request.track)?.installed) return;
-      selectTrack(request.track);
-      startUninstall();
-    });
+    untrack(() => startUninstall(request.track));
+  });
+
+  $effect(() => {
+    if (!$multiplayerSwitchRequest || !status || busy) return;
+    multiplayerSwitchRequest.set(false);
+    untrack(() => void startSwitch());
   });
 
   function cancelConfirm() {
@@ -385,8 +399,11 @@
         current.remove.length > 0,
         current.steamodded !== null && current.installSteamodded,
       );
-    } else if (current.kind === "migrate") {
-      await runMigration(current.installSteamodded);
+    } else if (current.kind === "switch") {
+      await runSwitch(
+        current.gamemodes,
+        current.steamodded !== null && current.installSteamodded,
+      );
     } else {
       await runUninstall(current.track);
     }
@@ -540,245 +557,236 @@
       </div>
     {/if}
 
-    {#if migration}
-      <div class="banner migration" data-testid="legacy-migration">
-        <CircleArrowUp size={20} />
+    {#if legacy}
+      <div
+        class="banner legacy-offline"
+        role="alert"
+        data-testid="legacy-switch"
+      >
+        <TriangleAlert size={20} />
         <div class="banner-body">
           <strong>
-            Multiplayer {versionLabel(migration.installedVersion)} from GitHub is
-            installed
+            Legacy Multiplayer {versionLabel(legacy.installedVersion)} no longer works
           </strong>
           <span>
-            Lobbies compare versions, the official package{migration.latestVersion
-              ? ` ${versionLabel(migration.latestVersion)}`
-              : ""} keeps you in sync and your settings stay in place
+            Its server is offline and lobbies now run on Multiplayer API.
+            Switching installs Multiplayer API{switchModes.length > 0
+              ? ` with ${switchModes.join(" and ")}`
+              : ""} and removes the legacy mod
           </span>
         </div>
         <button
           class="action-button primary"
-          onclick={startMigration}
-          disabled={!migration.available || busy !== null}
+          onclick={startSwitch}
+          disabled={!legacy.available || busy !== null}
         >
-          {busy === "migrate"
-            ? "Upgrading…"
-            : "Upgrade to the Thunderstore version"}
+          {busy === "migrate" ? "Switching…" : "Switch to Multiplayer API"}
         </button>
       </div>
     {/if}
 
-    <section>
-      <h3>Track</h3>
-      <div class="track-grid" role="radiogroup" aria-label="Multiplayer track">
-        {#each TRACKS as track (track)}
-          {const info = $derived(trackInfo(status, track))}
-          {#if info}
-            <button
-              class={["track-card", { selected: selectedTrack === track }]}
-              role="radio"
-              aria-checked={selectedTrack === track}
-              onclick={() => selectTrack(track)}
-            >
-              <div class="track-head">
-                {#if showIcon(info.icon_url)}
-                  <img
-                    src={info.icon_url}
-                    alt=""
-                    loading="lazy"
-                    onerror={() => iconFailed(info.icon_url)}
-                  />
-                {:else}
-                  <div class="icon-placeholder"><Users size={28} /></div>
-                {/if}
-                <div class="track-title">
-                  <span class="name">{info.title}</span>
-                  <span class="package">{info.full_name}</span>
-                </div>
-                <div class="badges">
-                  {#if installedTrack === track && !status.conflict}
-                    <span class="badge active">Active</span>
-                  {:else if info.installed}
-                    <span class="badge installed">Installed</span>
-                  {/if}
-                  {#if info.installed && !info.official}
-                    <span class="badge manual">Manual</span>
-                  {/if}
-                  {#if info.disabled}
-                    <span class="badge muted">Disabled</span>
-                  {/if}
-                  {#if info.deprecated}
-                    <span class="badge danger">Deprecated</span>
-                  {/if}
-                </div>
-              </div>
-              <p class="track-note">{TRACK_NOTES[track]}</p>
-              {#if info.description}
-                <p class="track-description">{info.description}</p>
-              {/if}
-              <div class="versions">
-                <span>
-                  Installed
-                  <strong>
-                    {info.installed
-                      ? versionLabel(info.installed_version)
-                      : "none"}
-                  </strong>
-                </span>
-                <span>
-                  Latest
-                  <strong>
-                    {info.latest_version
-                      ? versionLabel(info.latest_version)
-                      : "unavailable"}
-                  </strong>
-                </span>
-                {#if info.update_available}
-                  <span class="update-hint">Update available</span>
-                {/if}
-              </div>
-            </button>
-          {/if}
-        {/each}
-      </div>
-
-      <div class="actions">
-        {#if action}
-          <button
-            class={[
-              "action-button",
-              {
-                primary:
-                  action.kind === "install" ||
-                  action.kind === "replace" ||
-                  action.kind === "add_modes",
-                update: action.kind === "update",
-                neutral: action.kind === "none",
-              },
-            ]}
-            onclick={upgradeInstead ? startMigration : startInstall}
-            disabled={(upgradeInstead
-              ? !migration?.available
-              : !action.enabled) || busy !== null}
-          >
-            {#if action.kind === "update"}
-              <CircleArrowUp size={18} />
-            {:else}
-              <Download size={18} />
-            {/if}
-            {#if busy === "install" || (upgradeInstead && busy === "migrate")}
-              Installing…
-            {:else}
-              {upgradeInstead ? "Upgrade" : action.label}
-            {/if}
-          </button>
-        {/if}
-        {#if selectedInfo?.installed}
-          <button
-            class="action-button danger"
-            onclick={startUninstall}
-            disabled={busy !== null}
-          >
-            <Trash2 size={18} />
-            {busy === "uninstall" ? "Uninstalling…" : "Uninstall"}
-          </button>
-        {/if}
-        <button
-          class="action-button launch"
-          onclick={launch}
-          disabled={launching || !installedTrack || status.conflict}
-          title={installedTrack
-            ? "Launch Balatro with your mods"
-            : "Install a track first"}
-        >
-          <Play size={18} />
-          {launching ? "Launching…" : "Launch"}
-        </button>
-        {#if selectedInfo?.package_url}
-          <button
-            class="link-button"
-            onclick={() => openExternal(selectedInfo?.package_url ?? "")}
-          >
-            Thunderstore page <ExternalLink size={14} />
-          </button>
-        {/if}
-      </div>
-    </section>
-
-    <section>
-      <h3>Game modes</h3>
-      {#if selectedTrack !== "api"}
-        <p class="section-hint">Game modes need the Multiplayer API track</p>
-      {/if}
-      {#if status.gamemodes.length === 0}
-        <p class="section-hint">No game modes are published yet</p>
-      {:else}
-        <div class="mode-grid">
-          {#each status.gamemodes as mode (mode.full_name ?? mode.mod_id ?? mode.title)}
-            {const selectable = $derived(
-              isModeSelectable(mode, selectedTrack, status.listing_available),
-            )}
-            {const checked = $derived(
-              mode.installed ||
-                (!!mode.full_name && selectedModes.includes(mode.full_name)),
-            )}
-            <button
-              class={[
-                "mode-card",
-                { checked, "coming-soon": mode.coming_soon },
-              ]}
-              role="checkbox"
-              aria-checked={checked}
-              disabled={!selectable}
-              onclick={() => toggleMode(mode)}
-            >
-              <span class="mode-check">
-                {#if checked}
-                  <SquareCheck size={20} />
-                {:else}
-                  <Square size={20} />
-                {/if}
-              </span>
-              {#if showIcon(mode.icon_url)}
+    <div class="mp-columns">
+      <section>
+        <h3>Multiplayer API</h3>
+        {#if selectedInfo}
+          {const info = $derived(selectedInfo)}
+          <div class="track-card">
+            <div class="track-head">
+              {#if showIcon(info.icon_url)}
                 <img
-                  src={mode.icon_url}
+                  src={info.icon_url}
                   alt=""
                   loading="lazy"
-                  onerror={() => iconFailed(mode.icon_url)}
+                  onerror={() => iconFailed(info.icon_url)}
                 />
+              {:else}
+                <div class="icon-placeholder"><Users size={28} /></div>
               {/if}
-              <span class="mode-body">
-                <span class="mode-title">
-                  {mode.title}
-                  {#if mode.coming_soon}
-                    <span class="badge muted">Coming soon</span>
-                  {:else if mode.installed}
-                    <span class="badge installed">Installed</span>
-                  {/if}
-                  {#if mode.deprecated}
-                    <span class="badge danger">Deprecated</span>
-                  {/if}
-                  {#if mode.update_available}
-                    <span class="badge update">Update</span>
+              <div class="track-title">
+                <span class="name">{info.title}</span>
+                <span class="package">{info.full_name}</span>
+              </div>
+              <div class="badges">
+                {#if installedTrack === "api" && !status.conflict}
+                  <span class="badge active">Active</span>
+                {:else if info.installed}
+                  <span class="badge installed">Installed</span>
+                {/if}
+                {#if info.installed && !info.official}
+                  <span class="badge manual">Manual</span>
+                {/if}
+                {#if info.disabled}
+                  <span class="badge muted">Disabled</span>
+                {/if}
+                {#if info.deprecated}
+                  <span class="badge danger">Deprecated</span>
+                {/if}
+              </div>
+            </div>
+            <p class="track-note">{API_NOTE}</p>
+            {#if info.description}
+              <p class="track-description">{info.description}</p>
+            {/if}
+            <div class="versions">
+              <span>
+                Installed
+                <strong>
+                  {info.installed
+                    ? versionLabel(info.installed_version)
+                    : "none"}
+                </strong>
+              </span>
+              <span>
+                Latest
+                <strong>
+                  {info.latest_version
+                    ? versionLabel(info.latest_version)
+                    : "unavailable"}
+                </strong>
+              </span>
+              {#if info.update_available}
+                <span class="update-hint">Update available</span>
+              {/if}
+            </div>
+          </div>
+        {/if}
+
+        <div class="actions">
+          {#if action}
+            <button
+              class={[
+                "action-button",
+                {
+                  primary:
+                    action.kind === "install" ||
+                    action.kind === "replace" ||
+                    action.kind === "add_modes",
+                  update: action.kind === "update",
+                  neutral: action.kind === "none",
+                },
+              ]}
+              onclick={legacy ? startSwitch : startInstall}
+              disabled={(legacy ? !legacy.available : !action.enabled) ||
+                busy !== null}
+            >
+              {#if action.kind === "update"}
+                <CircleArrowUp size={18} />
+              {:else}
+                <Download size={18} />
+              {/if}
+              {#if busy === "install" || busy === "migrate"}
+                Installing…
+              {:else}
+                {legacy ? "Switch to Multiplayer API" : action.label}
+              {/if}
+            </button>
+          {/if}
+          {#if selectedInfo?.installed}
+            <button
+              class="action-button danger"
+              onclick={() => startUninstall()}
+              disabled={busy !== null}
+            >
+              <Trash2 size={18} />
+              {busy === "uninstall" ? "Uninstalling…" : "Uninstall"}
+            </button>
+          {/if}
+          <button
+            class="action-button launch"
+            onclick={launch}
+            disabled={launching || installedTrack !== "api" || status.conflict}
+            title={installedTrack === "api"
+              ? "Launch Balatro with your mods"
+              : "Install Multiplayer API first"}
+          >
+            <Play size={18} />
+            {launching ? "Launching…" : "Launch"}
+          </button>
+          {#if selectedInfo?.package_url}
+            <button
+              class="link-button"
+              onclick={() => openExternal(selectedInfo?.package_url ?? "")}
+            >
+              Thunderstore page <ExternalLink size={14} />
+            </button>
+          {/if}
+        </div>
+      </section>
+
+      <section>
+        <h3>Game modes</h3>
+        {#if status.gamemodes.length === 0}
+          <p class="section-hint">No game modes are published yet</p>
+        {:else}
+          <div class="mode-grid">
+            {#each status.gamemodes as mode (mode.full_name ?? mode.mod_id ?? mode.title)}
+              {const selectable = $derived(
+                isModeSelectable(mode, selectedTrack, status.listing_available),
+              )}
+              {const checked = $derived(
+                mode.installed ||
+                  (!!mode.full_name && selectedModes.includes(mode.full_name)),
+              )}
+              <button
+                class={[
+                  "mode-card",
+                  { checked, "coming-soon": mode.coming_soon },
+                ]}
+                role="checkbox"
+                aria-checked={checked}
+                disabled={!selectable}
+                onclick={() => toggleMode(mode)}
+              >
+                <span class="mode-check">
+                  {#if checked}
+                    <SquareCheck size={20} />
+                  {:else}
+                    <Square size={20} />
                   {/if}
                 </span>
-                {#if mode.description}
-                  <span class="mode-description">{mode.description}</span>
+                {#if showIcon(mode.icon_url)}
+                  <img
+                    src={mode.icon_url}
+                    alt=""
+                    loading="lazy"
+                    onerror={() => iconFailed(mode.icon_url)}
+                  />
                 {/if}
-                {#if !mode.coming_soon}
-                  <span class="mode-versions">
-                    {#if mode.installed}
-                      Installed {versionLabel(mode.installed_version)} ·
+                <span class="mode-body">
+                  <span class="mode-title">
+                    {mode.title}
+                    {#if mode.coming_soon}
+                      <span class="badge muted">Coming soon</span>
+                    {:else if mode.installed}
+                      <span class="badge installed">Installed</span>
                     {/if}
-                    Latest {mode.latest_version
-                      ? versionLabel(mode.latest_version)
-                      : "unavailable"}
+                    {#if mode.deprecated}
+                      <span class="badge danger">Deprecated</span>
+                    {/if}
+                    {#if mode.update_available}
+                      <span class="badge update">Update</span>
+                    {/if}
                   </span>
-                {/if}
-              </span>
-            </button>
-          {/each}
-        </div>
-      {/if}
-    </section>
+                  {#if mode.description}
+                    <span class="mode-description">{mode.description}</span>
+                  {/if}
+                  {#if !mode.coming_soon}
+                    <span class="mode-versions">
+                      {#if mode.installed}
+                        Installed {versionLabel(mode.installed_version)} ·
+                      {/if}
+                      Latest {mode.latest_version
+                        ? versionLabel(mode.latest_version)
+                        : "unavailable"}
+                    </span>
+                  {/if}
+                </span>
+              </button>
+            {/each}
+          </div>
+        {/if}
+      </section>
+    </div>
 
     <section>
       <h3>Readiness</h3>
@@ -884,11 +892,20 @@
             {/each}
           </ul>
         {/if}
-      {:else if confirm.kind === "migrate"}
-        <h3 id="mp-confirm-title">Upgrade to the Thunderstore version?</h3>
+      {:else if confirm.kind === "switch"}
+        <h3 id="mp-confirm-title">Switch to Multiplayer API?</h3>
         <p>
-          BMM installs the official package, then removes the old GitHub copy
+          BMM installs Multiplayer API{modeTitles(confirm.gamemodes).length > 0
+            ? ` and ${modeTitles(confirm.gamemodes).join(" and ")}`
+            : ""}, then removes legacy Multiplayer
         </p>
+        {#if confirm.remove.length > 0}
+          <ul class="removal-list">
+            {#each confirm.remove as removal (removal.path)}
+              <li><strong>{removalLabel(removal)}</strong></li>
+            {/each}
+          </ul>
+        {/if}
       {:else}
         <h3 id="mp-confirm-title">Uninstall {trackTitle(confirm.track)}?</h3>
         {#if confirm.removes.length > 0}
@@ -930,8 +947,8 @@
         <button class="confirm-btn" data-autofocus onclick={acceptConfirm}>
           {#if confirm.kind === "uninstall"}
             Uninstall
-          {:else if confirm.kind === "migrate"}
-            Upgrade
+          {:else if confirm.kind === "switch"}
+            Switch
           {:else if confirm.remove.length > 0}
             Switch tracks
           {:else}
@@ -1152,10 +1169,17 @@
     border: 2px solid var(--ui-danger-strong);
   }
 
-  .banner.migration {
-    background: var(--ui-toast-info);
-    border: 2px solid var(--ui-info);
+  .banner.legacy-offline {
+    background: var(--ui-toast-warning);
+    border: 2px solid var(--ui-toast-warning-border);
     flex-wrap: wrap;
+  }
+
+  .mp-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: start;
   }
 
   .banner-body {
@@ -1171,12 +1195,6 @@
     font-size: 1.15rem;
   }
 
-  .track-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 1rem;
-  }
-
   .track-card {
     display: flex;
     flex-direction: column;
@@ -1188,23 +1206,7 @@
     background: var(--ui-mod-panel);
     color: var(--ui-text);
     font-family: inherit;
-    cursor: pointer;
     box-shadow: 0 4px 0 var(--ui-mod-panel-shadow);
-    transition:
-      transform 0.15s ease,
-      box-shadow 0.15s ease,
-      border-color 0.15s ease;
-  }
-
-  .track-card:hover {
-    transform: translateY(-2px);
-  }
-
-  .track-card.selected {
-    border-color: var(--ui-heading);
-    box-shadow:
-      0 0 0 2px var(--ui-heading),
-      0 4px 0 var(--ui-mod-panel-shadow);
   }
 
   .track-head {
@@ -1428,7 +1430,7 @@
 
   .mode-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: 0.75rem;
   }
 
@@ -1675,6 +1677,12 @@
   .confirm-btn:active {
     transform: translateY(1px);
     box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+  }
+
+  @media (max-width: 900px) {
+    .mp-columns {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   @media (max-width: 1160px) {

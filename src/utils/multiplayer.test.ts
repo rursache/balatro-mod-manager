@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  defaultTrack,
   gamemodesFor,
   isModeSelectable,
-  legacyMigration,
+  legacySwitch,
   lovelyCheck,
   primaryAction,
   steamoddedMinimum,
@@ -19,31 +18,51 @@ import {
 
 const speedrun = "BalatroMultiplayer-MultiplayerSpeedrun";
 
-describe("legacyMigration", () => {
-  it("is offered for a manual GitHub install", () => {
+const pvp = modeFixture({
+  full_name: "BalatroMultiplayer-MultiplayerPvP",
+  mod_id: "MultiplayerPvP",
+  title: "PvP",
+});
+
+describe("legacySwitch", () => {
+  it("offers the API with PvP for an installed legacy package", () => {
     const status = statusFixture({
-      legacy_manual: manualLegacyCopy(),
       tracks: [
-        trackFixture({ track: "legacy", installed: true, official: false }),
+        trackFixture({
+          track: "legacy",
+          installed: true,
+          installed_version: "0.5.7",
+        }),
         trackFixture({ track: "api" }),
       ],
+      gamemodes: [modeFixture(), pvp],
     });
-    expect(legacyMigration(status)).toEqual({
-      installedVersion: "0.5.4",
-      latestVersion: "0.5.7",
+    expect(legacySwitch(status)).toEqual({
+      installedVersion: "0.5.7",
+      gamemodes: ["BalatroMultiplayer-MultiplayerPvP"],
       available: true,
     });
   });
 
-  it("is not offered without a manual copy", () => {
-    expect(legacyMigration(statusFixture())).toBeNull();
+  it("covers a manual GitHub copy", () => {
+    const status = statusFixture({ legacy_manual: manualLegacyCopy() });
+    expect(legacySwitch(status)?.installedVersion).toBe("0.5.4");
+    expect(
+      legacySwitch(
+        statusFixture({
+          legacy_manual: manualLegacyCopy({ mod_version: null }),
+        }),
+      )?.installedVersion,
+    ).toBe("v0.5.4");
   });
 
-  it("is not offered for the official package", () => {
-    const status = statusFixture({
-      legacy_manual: manualLegacyCopy({ official: true }),
-    });
-    expect(legacyMigration(status)).toBeNull();
+  it("is not offered without legacy Multiplayer", () => {
+    expect(legacySwitch(statusFixture())).toBeNull();
+  });
+
+  it("skips PvP when it cannot be installed", () => {
+    const status = statusFixture({ legacy_manual: manualLegacyCopy() });
+    expect(legacySwitch(status)?.gamemodes).toEqual([]);
   });
 
   it("stays visible but unavailable while Thunderstore is offline", () => {
@@ -51,14 +70,7 @@ describe("legacyMigration", () => {
       legacy_manual: manualLegacyCopy(),
       listing_available: false,
     });
-    expect(legacyMigration(status)?.available).toBe(false);
-  });
-
-  it("falls back to the tracked version", () => {
-    const status = statusFixture({
-      legacy_manual: manualLegacyCopy({ mod_version: null }),
-    });
-    expect(legacyMigration(status)?.installedVersion).toBe("v0.5.4");
+    expect(legacySwitch(status)?.available).toBe(false);
   });
 });
 
@@ -175,18 +187,6 @@ describe("primaryAction", () => {
       ],
     });
     expect(primaryAction(status, "legacy", []).kind).toBe("replace");
-  });
-});
-
-describe("defaultTrack", () => {
-  it("prefers the active track, then a manual legacy copy", () => {
-    expect(defaultTrack(statusFixture({ active_track: "legacy" }))).toBe(
-      "legacy",
-    );
-    expect(
-      defaultTrack(statusFixture({ legacy_manual: manualLegacyCopy() })),
-    ).toBe("legacy");
-    expect(defaultTrack(statusFixture())).toBe("api");
   });
 });
 

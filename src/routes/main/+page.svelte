@@ -10,6 +10,8 @@
   import Settings from "../../components/viewblock/Settings.svelte";
   import RequiresPopup from "../../components/RequiresPopup.svelte";
   import SecurityPopup from "../../components/SecurityPopup.svelte";
+  import LegacyMultiplayerAlert from "../../components/LegacyMultiplayerAlert.svelte";
+  import { multiplayerSwitchRequest } from "../../stores/multiplayerStatus";
   import LovelyMissingPopup from "../../components/LovelyMissingPopup.svelte";
   import CollectionImportPopup from "../../components/CollectionImportPopup.svelte";
   import type { DependencyCheck, InstalledMod } from "../../stores/modStore";
@@ -101,6 +103,11 @@
     }
     if (tab === "backups") backupsStore.load();
     currentSection = tab;
+  }
+
+  function switchLegacyMultiplayer() {
+    selectTab("multiplayer");
+    multiplayerSwitchRequest.set(true);
   }
 
   async function chooseStartupTab() {
@@ -492,6 +499,8 @@
   <RequiresPopup />
 
   <SecurityPopup />
+
+  <LegacyMultiplayerAlert onSwitch={switchLegacyMultiplayer} />
 
   <UninstallDialog
     bind:show={showUninstallDialog}

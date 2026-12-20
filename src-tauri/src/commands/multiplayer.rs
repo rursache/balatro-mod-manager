@@ -283,16 +283,19 @@ pub async fn multiplayer_install(
     .await
 }
 
-/// Replaces a manual legacy install (the old GitHub release) with the official package,
-/// the old folder is removed only after the install succeeded and its row keeps its name
 #[tauri::command]
 pub async fn multiplayer_migrate_legacy(
     state: tauri::State<'_, AppState>,
     app_handle: tauri::AppHandle,
+    gamemodes: Option<Vec<String>>,
     install_steamodded: Option<bool>,
 ) -> Result<MultiplayerInstallResult, String> {
     let local = local_state(&state.db, true).await?;
-    let plan = multiplayer::plan_legacy_migration(&local.detection, &local.packages)?;
+    let plan = multiplayer::plan_legacy_switch(
+        &local.detection,
+        &local.packages,
+        &gamemodes.unwrap_or_default(),
+    )?;
     execute(
         &state,
         &app_handle,
@@ -726,51 +729,51 @@ mod tests {
         }
     }
 
-    fn legacy_plan() -> TrackPlan {
+    fn manual_api_plan() -> TrackPlan {
         let packages = crate::thunderstore::tests::fixture_packages();
         let detection = Detection {
             copies: vec![InstalledCopy {
-                role: Role::Legacy,
-                path: "/mods/Multiplayer".into(),
-                folder: "Multiplayer".into(),
-                mod_id: "Multiplayer".into(),
-                mod_version: Some("0.5.4".into()),
+                role: Role::Api,
+                path: "/mods/MultiplayerAPI".into(),
+                folder: "MultiplayerAPI".into(),
+                mod_id: "MultiplayerAPI".into(),
+                mod_version: Some("1.0.0".into()),
                 package: None,
                 package_version: None,
-                tracked_name: Some("Multiplayer".into()),
+                tracked_name: Some("MultiplayerAPI".into()),
                 tracked_source: Some(SOURCE_INDEX.into()),
-                tracked_version: Some("v0.5.4".into()),
+                tracked_version: Some("v1.0.0".into()),
                 official: false,
                 disabled: false,
             }],
             stale_rows: Vec::new(),
             registry: Vec::new(),
         };
-        multiplayer::plan_legacy_migration(&detection, &packages).unwrap()
+        multiplayer::plan_track(&detection, &packages, Track::Api, &[]).unwrap()
     }
 
     #[test]
-    fn legacy_row_is_adopted_unless_the_package_is_tracked() {
-        let plan = legacy_plan();
-        let installed = [row("Multiplayer", SOURCE_INDEX, None)];
-        assert_eq!(
-            adopted_row(&plan, multiplayer::LEGACY_PACKAGE, &installed),
-            Some(("Multiplayer".to_string(), SOURCE_INDEX.to_string()))
-        );
+    fn manual_row_is_adopted_unless_the_package_is_tracked() {
+        let plan = manual_api_plan();
+        let installed = [row("MultiplayerAPI", SOURCE_INDEX, None)];
         assert_eq!(
             adopted_row(&plan, multiplayer::API_PACKAGE, &installed),
+            Some(("MultiplayerAPI".to_string(), SOURCE_INDEX.to_string()))
+        );
+        assert_eq!(
+            adopted_row(&plan, multiplayer::LEGACY_PACKAGE, &installed),
             None
         );
         let installed = [
-            row("Multiplayer", SOURCE_INDEX, None),
+            row("MultiplayerAPI", SOURCE_INDEX, None),
             row(
-                "Multiplayer (BalatroMultiplayer)",
+                "MultiplayerAPI (BalatroMultiplayer)",
                 SOURCE_THUNDERSTORE,
-                Some(multiplayer::LEGACY_PACKAGE),
+                Some(multiplayer::API_PACKAGE),
             ),
         ];
         assert_eq!(
-            adopted_row(&plan, multiplayer::LEGACY_PACKAGE, &installed),
+            adopted_row(&plan, multiplayer::API_PACKAGE, &installed),
             None
         );
     }

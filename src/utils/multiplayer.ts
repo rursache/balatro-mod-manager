@@ -1,5 +1,3 @@
-// Shapes returned by the multiplayer_* commands (src-tauri/src/commands/multiplayer.rs)
-
 export type Track = "legacy" | "api";
 export type CopyRole = "legacy" | "api" | "gamemode";
 export type CheckStatus = "ok" | "warning" | "error";
@@ -152,8 +150,6 @@ export interface MultiplayerUninstallResult {
   removed_dlls: string[];
 }
 
-export const TRACKS: Track[] = ["legacy", "api"];
-
 export function otherTrack(track: Track): Track {
   return track === "legacy" ? "api" : "legacy";
 }
@@ -163,12 +159,6 @@ export function trackInfo(
   track: Track,
 ): TrackInfo | null {
   return status.tracks.find((t) => t.track === track) ?? null;
-}
-
-export function defaultTrack(status: MultiplayerStatus): Track {
-  if (status.active_track) return status.active_track;
-  if (status.legacy_manual) return "legacy";
-  return "api";
 }
 
 // A mode the user can tick for the next install
@@ -266,25 +256,33 @@ export function primaryAction(
   return { kind: "none", label: "Up to date", enabled: false };
 }
 
-export interface LegacyMigration {
+export interface LegacySwitch {
   installedVersion: string | null;
-  latestVersion: string | null;
+  gamemodes: string[];
   available: boolean;
 }
 
-// The old GitHub release (Mods/Multiplayer) is offered an upgrade to the official package
-export function legacyMigration(
-  status: MultiplayerStatus,
-): LegacyMigration | null {
-  const manual = status.legacy_manual;
-  if (!manual || manual.official || manual.role !== "legacy") return null;
+export function legacySwitch(status: MultiplayerStatus): LegacySwitch | null {
   const legacy = trackInfo(status, "legacy");
-  const latestVersion = legacy?.latest_version ?? null;
+  const manual =
+    status.legacy_manual?.role === "legacy" ? status.legacy_manual : null;
+  if (!legacy?.installed && !manual) return null;
+  const api = trackInfo(status, "api");
+  const pvp = status.gamemodes.find(
+    (m) =>
+      !!m.full_name &&
+      /pvp$/i.test(m.full_name) &&
+      isModeSelectable(m, "api", status.listing_available),
+  );
   return {
-    installedVersion: manual.mod_version ?? manual.tracked_version ?? null,
-    latestVersion,
+    installedVersion:
+      (legacy?.installed ? legacy.installed_version : null) ??
+      manual?.mod_version ??
+      manual?.tracked_version ??
+      null,
+    gamemodes: pvp?.full_name ? [pvp.full_name] : [],
     available:
-      status.listing_available && !!latestVersion && !legacy?.deprecated,
+      status.listing_available && !!api?.latest_version && !api.deprecated,
   };
 }
 
