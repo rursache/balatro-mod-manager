@@ -65,12 +65,14 @@
     currentModView.set(mod);
   }
 
-  const { onCheckDependencies } = $props<{
+  const {
+    onCheckDependencies,
+  }: {
     onCheckDependencies?: (
       requirements: { steamodded: boolean; talisman: boolean },
       downloadAction: () => Promise<void>,
     ) => void;
-  }>();
+  } = $props();
 
   const getAllInstalledMods = async () => {
     try {

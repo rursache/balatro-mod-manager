@@ -65,9 +65,8 @@
   } from "../../stores/modStore";
   import type { InstalledMod } from "../../stores/modStore";
   import { invoke, convertFileSrc } from "@tauri-apps/api/core";
-  // Lazy-load SearchView only when Search tab is active
-  import type { Component } from "svelte";
-  let SearchViewComp = $state<Component | null>(null);
+  import type SearchView from "./SearchView.svelte";
+  let SearchViewComp = $state<typeof SearchView | null>(null);
   import { onMount, onDestroy, untrack } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import { get, writable } from "svelte/store";
@@ -559,13 +558,16 @@
     }
   });
 
-  const { handleDependencyCheck, mod } = $props<{
+  const {
+    handleDependencyCheck,
+    mod,
+  }: {
     handleDependencyCheck: (
       requirements: DependencyCheck,
       downloadAction?: () => Promise<void>,
     ) => void;
     mod: Mod | null;
-  }>();
+  } = $props();
 
   // Add this helper function to handle scrolling to top
   function scrollToTop() {
