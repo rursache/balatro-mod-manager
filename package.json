@@ -1,6 +1,6 @@
 {
   "name": "balatro-mod-manager",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A mod manager for Balatro - easily install and manage mods for the popular roguelike deckbuilding game",
   "type": "module",
   "scripts": {
