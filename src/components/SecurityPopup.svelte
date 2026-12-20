@@ -2,10 +2,10 @@
   import { fade, scale } from "svelte/transition";
   import { invoke } from "@tauri-apps/api/core";
   import { securityPopupStore } from "../stores/modStore";
-  import { modal } from "../utils/modalStack";
+  import { trapModal } from "../utils/modalStack";
 
-  let isLoading: boolean = false;
-  let errorMessage: string | null = null;
+  let isLoading: boolean = $state(false);
+  let errorMessage: string | null = $state(null);
 
   async function handleAcknowledge() {
     try {
@@ -47,7 +47,7 @@
   <div
     class="modal-background"
     transition:fade={{ duration: 160 }}
-    use:modal={{ onEscape: handleDismiss }}
+    {@attach trapModal(() => ({ onEscape: handleDismiss }))}
   >
     <div
       class="modal"
@@ -63,17 +63,13 @@
         <p class="error-message">{errorMessage}</p>
       {/if}
       <div class="buttons">
-        <button
-          class="cancel-button"
-          on:click={handleQuit}
-          disabled={isLoading}
-        >
+        <button class="cancel-button" onclick={handleQuit} disabled={isLoading}>
           Quit
         </button>
         <button
           class="confirm-button"
           data-autofocus
-          on:click={handleAcknowledge}
+          onclick={handleAcknowledge}
           disabled={isLoading}
         >
           {#if isLoading}

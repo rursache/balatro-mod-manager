@@ -3032,9 +3032,9 @@
     {#if showCategorySidebar}
       <div class="categories" data-testid="catalog-sidebar">
         {#each categories as category (category.name)}
-          {@const Icon = category.icon}
+          {const Icon = $derived(category.icon)}
           <button
-            class:active={$currentCategory === category.name}
+            class={{ active: $currentCategory === category.name }}
             onclick={() => handleCategoryClick(category.name)}
           >
             <Icon size={16} />
@@ -3114,8 +3114,10 @@
                     {:else}
                       <button
                         type="button"
-                        class="collection-item"
-                        class:active={selectedCollectionId === col.id}
+                        class={[
+                          "collection-item",
+                          { active: selectedCollectionId === col.id },
+                        ]}
                         onclick={() => (selectedCollectionId = col.id)}
                       >
                         {col.name}
@@ -3157,8 +3159,10 @@
                         </button>
                       {/if}
                       <button
-                        class="toggle-collection"
-                        class:enabled={$activeCollectionIds.includes(col.id)}
+                        class={[
+                          "toggle-collection",
+                          { enabled: $activeCollectionIds.includes(col.id) },
+                        ]}
                         disabled={collectionBusy === col.id}
                         onclick={() =>
                           $activeCollectionIds.includes(col.id)
@@ -3218,8 +3222,10 @@
       </div>
     {:else}
       <div
-        class="mods-wrapper"
-        class:installed-layout={$currentCategory === "Installed Mods"}
+        class={[
+          "mods-wrapper",
+          { "installed-layout": $currentCategory === "Installed Mods" },
+        ]}
       >
         {#if $modsStore.length === 0 && !isLoading && !$catalogLoading && !catalogRetryPending && $currentCategory !== "Installed Mods"}
           <div class="no-mods-message">
@@ -3250,8 +3256,10 @@
 
                 {#if hasUpdatesAvailable}
                   <button
-                    class="update-all-button-top"
-                    class:updating={isUpdatingAll}
+                    class={[
+                      "update-all-button-top",
+                      { updating: isUpdatingAll },
+                    ]}
                     onclick={updateAllMods}
                     disabled={isUpdatingAll}
                     title={isUpdatingAll
@@ -3282,8 +3290,10 @@
                     {#each sourceChips as chip (chip.value)}
                       <button
                         type="button"
-                        class="source-chip"
-                        class:active={$sourceFilter === chip.value}
+                        class={[
+                          "source-chip",
+                          { active: $sourceFilter === chip.value },
+                        ]}
                         aria-pressed={$sourceFilter === chip.value}
                         onclick={() => selectSource(chip.value)}
                       >
@@ -3294,8 +3304,7 @@
                 {/if}
                 {#if syncStatusLine}
                   <span
-                    class="sync-status"
-                    class:problem={syncProblem}
+                    class={["sync-status", { problem: syncProblem }]}
                     title={syncErrors || undefined}
                     data-testid="sync-status"
                   >
@@ -3340,8 +3349,10 @@
               {/if}
               <div class="sort-dropdown" bind:this={sortDropdownRef}>
                 <button
-                  class="sort-dropdown-trigger"
-                  class:loading={$catalogLoading}
+                  class={[
+                    "sort-dropdown-trigger",
+                    { loading: $catalogLoading },
+                  ]}
                   onclick={toggleSortDropdown}
                   type="button"
                   disabled={$catalogLoading}
@@ -3352,8 +3363,7 @@
                     <ArrowUpDown size={16} />
                     <span>{getCurrentSortLabel()}</span>
                     <svg
-                      class="sort-chevron"
-                      class:open={sortDropdownOpen}
+                      class={["sort-chevron", { open: sortDropdownOpen }]}
                       width="12"
                       height="12"
                       viewBox="0 0 24 24"
@@ -3375,8 +3385,10 @@
                   >
                     {#each sortOptions as option}
                       <button
-                        class="sort-dropdown-item"
-                        class:selected={$currentSort === option.value}
+                        class={[
+                          "sort-dropdown-item",
+                          { selected: $currentSort === option.value },
+                        ]}
                         onclick={() => selectSortOption(option.value)}
                         type="button"
                       >
@@ -3405,10 +3417,14 @@
           </div>
         {/if}
         <div
-          class="mods-scroll-container default-scrollbar"
-          class:no-local-mods={localMods.length === 0}
-          class:installed-view={$currentCategory === "Installed Mods"}
-          class:browse-view={$currentCategory !== "Installed Mods"}
+          class={[
+            "mods-scroll-container default-scrollbar",
+            {
+              "no-local-mods": localMods.length === 0,
+              "installed-view": $currentCategory === "Installed Mods",
+              "browse-view": $currentCategory !== "Installed Mods",
+            },
+          ]}
           bind:this={modsScrollContainer}
           onscroll={handleModsScroll}
         >
@@ -3416,9 +3432,9 @@
             {#if showLoadingLocalMods}
               <div class="section-divider">
                 <span class="section-label">Local Mods</span>
-                <span class="section-info"
-                  >Loading{".".repeat($loadingDots)}</span
-                >
+                <span class="section-info">
+                  Loading{".".repeat($loadingDots)}
+                </span>
               </div>
             {:else if localMods.length > 0}
               <div class="section-divider">
@@ -3431,9 +3447,9 @@
                 <div class="subsection-divider enabled">
                   <span class="status-dot enabled"></span>
                   <span class="subsection-label">Enabled</span>
-                  <span class="subsection-count"
-                    >{filteredEnabledLocalMods.length} active</span
-                  >
+                  <span class="subsection-count">
+                    {filteredEnabledLocalMods.length} active
+                  </span>
                 </div>
                 <div class="mods-grid local-mods-grid">
                   {#each visibleEnabledLocal as mod, index (`${animationNonce}-local-enabled-${mod.name}`)}
@@ -3459,9 +3475,9 @@
                 <div class="subsection-divider disabled">
                   <span class="status-dot disabled"></span>
                   <span class="subsection-label">Disabled</span>
-                  <span class="subsection-count"
-                    >{filteredDisabledLocalMods.length} inactive</span
-                  >
+                  <span class="subsection-count">
+                    {filteredDisabledLocalMods.length} inactive
+                  </span>
                 </div>
                 <div class="mods-grid local-mods-grid">
                   {#each visibleDisabledLocal as mod, index (`${animationNonce}-local-disabled-${mod.name}`)}
@@ -3509,13 +3525,15 @@
                 <div class="subsection-divider enabled">
                   <span class="status-dot enabled"></span>
                   <span class="subsection-label">Enabled</span>
-                  <span class="subsection-count"
-                    >{filteredEnabledMods.length} active</span
-                  >
+                  <span class="subsection-count">
+                    {filteredEnabledMods.length} active
+                  </span>
                 </div>
                 <div
-                  class="mods-grid"
-                  class:has-local-mods={localMods.length > 0}
+                  class={[
+                    "mods-grid",
+                    { "has-local-mods": localMods.length > 0 },
+                  ]}
                 >
                   {#each visibleEnabledCatalog as mod, index (`${animationNonce}-${$currentCategory}-enabled-${mod.downloadURL || mod.repo || mod.title}`)}
                     <div class="virtual-cell" style="--card-index: {index}">
@@ -3538,13 +3556,15 @@
                 <div class="subsection-divider disabled">
                   <span class="status-dot disabled"></span>
                   <span class="subsection-label">Disabled</span>
-                  <span class="subsection-count"
-                    >{filteredDisabledMods.length} inactive</span
-                  >
+                  <span class="subsection-count">
+                    {filteredDisabledMods.length} inactive
+                  </span>
                 </div>
                 <div
-                  class="mods-grid"
-                  class:has-local-mods={localMods.length > 0}
+                  class={[
+                    "mods-grid",
+                    { "has-local-mods": localMods.length > 0 },
+                  ]}
                 >
                   {#each visibleDisabledCatalog as mod, index (`${animationNonce}-${$currentCategory}-disabled-${mod.downloadURL || mod.repo || mod.title}`)}
                     <div class="virtual-cell" style="--card-index: {index}">

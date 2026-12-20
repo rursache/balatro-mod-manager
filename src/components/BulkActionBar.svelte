@@ -244,14 +244,13 @@
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
-    class="bulk-action-bar"
-    class:light={!$darkMode}
+    class={["bulk-action-bar", { light: !$darkMode }]}
     transition:fly={{ y: 20, duration: 150 }}
     onclick={closeDropdown}
   >
-    <span class="count"
-      >{selectedCount} mod{selectedCount !== 1 ? "s" : ""} selected</span
-    >
+    <span class="count">
+      {selectedCount} mod{selectedCount !== 1 ? "s" : ""} selected
+    </span>
 
     <div class="select-dropdown-wrapper">
       <button
@@ -266,8 +265,7 @@
       </button>
       {#if selectDropdownOpen}
         <div
-          class="select-dropdown"
-          class:light={!$darkMode}
+          class={["select-dropdown", { light: !$darkMode }]}
           transition:fly={{ y: -5, duration: 100 }}
         >
           <button class="dropdown-item" onclick={handleSelectAll}>

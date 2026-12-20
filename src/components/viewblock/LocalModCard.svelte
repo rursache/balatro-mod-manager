@@ -254,9 +254,7 @@
 </script>
 
 <div
-  class="mod-card"
-  class:compact={$cardScale <= 0.85}
-  class:selected={isSelected}
+  class={["mod-card", { compact: $cardScale <= 0.85, selected: isSelected }]}
   style="--bg-color: {cardColors.color1}; --bg-color-2: {cardColors.color2};"
 >
   <!-- Dark overlay to improve readability -->
@@ -264,8 +262,7 @@
 
   {#if showCheckbox}
     <button
-      class="select-checkbox"
-      class:checked={isSelected}
+      class={["select-checkbox", { checked: isSelected }]}
       onclick={handleCheckboxClick}
       title={isSelected ? "Deselect" : "Select"}
     >
@@ -315,9 +312,13 @@
       </button>
       <!-- Enable/Disable toggle button -->
       <button
-        class="toggle-button"
-        class:enabled={$modEnabledStore[mod.name] ?? isEnabled}
-        class:disabled={!($modEnabledStore[mod.name] ?? isEnabled)}
+        class={[
+          "toggle-button",
+          {
+            enabled: $modEnabledStore[mod.name] ?? isEnabled,
+            disabled: !($modEnabledStore[mod.name] ?? isEnabled),
+          },
+        ]}
         title={($modEnabledStore[mod.name] ?? isEnabled)
           ? "Disable Mod"
           : "Enable Mod"}
@@ -355,9 +356,13 @@
       </button>
       <!-- Added toggle button here -->
       <button
-        class="toggle-button"
-        class:enabled={$modEnabledStore[mod.name] ?? isEnabled}
-        class:disabled={!($modEnabledStore[mod.name] ?? isEnabled)}
+        class={[
+          "toggle-button",
+          {
+            enabled: $modEnabledStore[mod.name] ?? isEnabled,
+            disabled: !($modEnabledStore[mod.name] ?? isEnabled),
+          },
+        ]}
         title={($modEnabledStore[mod.name] ?? isEnabled)
           ? "Disable Mod"
           : "Enable Mod"}

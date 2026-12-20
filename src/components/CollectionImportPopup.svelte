@@ -6,7 +6,7 @@
     closeCollectionImport,
     importCollectionCode,
   } from "../stores/collections";
-  import { modal } from "../utils/modalStack";
+  import { trapModal } from "../utils/modalStack";
 
   let importCode = $state("");
 
@@ -39,7 +39,7 @@
     role="button"
     tabindex="0"
     onpointerdown={close}
-    use:modal={{ onEscape: close }}
+    {@attach trapModal(() => ({ onEscape: close }))}
   >
     <div
       class="import-modal"

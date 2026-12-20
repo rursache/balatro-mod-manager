@@ -14,7 +14,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { addMessage } from "$lib/stores";
   import type { Mod } from "../stores/modStore";
-  import { modal } from "../utils/modalStack";
+  import { trapModal } from "../utils/modalStack";
   import {
     closeInstallPlanPrompt,
     dependencySteps,
@@ -173,7 +173,7 @@
     tabindex="0"
     transition:fade={{ duration: 150 }}
     onpointerdown={handleDismiss}
-    use:modal={{ onEscape: handleDismiss }}
+    {@attach trapModal(() => ({ onEscape: handleDismiss }))}
   >
     <div
       class="dep-modal"
@@ -211,14 +211,14 @@
 {/if}
 
 {#if $installPlanPromptStore.open && $installPlanPromptStore.plan}
-  {@const plan = $installPlanPromptStore.plan}
+  {const plan = $derived($installPlanPromptStore.plan)}
   <div
     class="dep-overlay"
     role="button"
     tabindex="0"
     transition:fade={{ duration: 150 }}
     onpointerdown={cancelPlan}
-    use:modal={{ onEscape: cancelPlan }}
+    {@attach trapModal(() => ({ onEscape: cancelPlan }))}
   >
     <div
       class="dep-modal plan-modal"

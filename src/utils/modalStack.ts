@@ -1,4 +1,5 @@
 import { writable, type Readable } from "svelte/store";
+import { fromAction } from "svelte/attachments";
 import {
   FOCUSABLE_SELECTOR,
   focusControllerElement,
@@ -187,6 +188,10 @@ export function modal(node: HTMLElement, options: ModalOptions = {}) {
       release();
     },
   };
+}
+
+export function trapModal(getOptions: () => ModalOptions) {
+  return fromAction(modal, getOptions);
 }
 
 export function resetModalStack() {

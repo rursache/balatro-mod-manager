@@ -1,7 +1,7 @@
 <script lang="ts">
   import { fade, scale } from "svelte/transition";
   import { restoreBackupPopupStore } from "../stores/modStore";
-  import { modal } from "../utils/modalStack";
+  import { trapModal } from "../utils/modalStack";
   import { backupsStore } from "../stores/backups";
   import { addMessage } from "$lib/stores";
 
@@ -44,7 +44,7 @@
   <div
     class="dialog-overlay"
     transition:fade={{ duration: 160 }}
-    use:modal={{ onEscape: handleEscape }}
+    {@attach trapModal(() => ({ onEscape: handleEscape }))}
   >
     <div
       class="dialog-content"

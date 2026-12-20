@@ -1,12 +1,16 @@
 <script lang="ts">
   import { fade, scale } from "svelte/transition";
   import { showWarningPopup } from "../stores/modStore";
-  import { modal } from "../utils/modalStack";
+  import { trapModal } from "../utils/modalStack";
 
-  export let visible: boolean = false;
-  export let message: string = "";
-  export let onConfirm: () => void;
-  export let onCancel: () => void;
+  interface Props {
+    visible?: boolean;
+    message?: string;
+    onConfirm: () => void;
+    onCancel: () => void;
+  }
+
+  let { visible = false, message = "", onConfirm, onCancel }: Props = $props();
 
   function handleConfirm() {
     onConfirm();
@@ -23,7 +27,7 @@
   <div
     class="modal-background"
     transition:fade={{ duration: 160 }}
-    use:modal={{ onEscape: handleCancel }}
+    {@attach trapModal(() => ({ onEscape: handleCancel }))}
   >
     <div
       class="modal"
@@ -32,10 +36,10 @@
       <h2>Warning</h2>
       <p>{message}</p>
       <div class="buttons">
-        <button class="cancel-button" data-autofocus on:click={handleCancel}
-          >Cancel</button
-        >
-        <button class="confirm-button" on:click={handleConfirm}>Confirm</button>
+        <button class="cancel-button" data-autofocus onclick={handleCancel}>
+          Cancel
+        </button>
+        <button class="confirm-button" onclick={handleConfirm}>Confirm</button>
       </div>
     </div>
   </div>

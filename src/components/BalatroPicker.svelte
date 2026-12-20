@@ -8,11 +8,11 @@
   import { onMount } from "svelte";
   import { browser } from "$app/environment";
 
-  let selectedOption = "steam";
-  let showCustomInput = false;
-  let selectedPath = "";
-  let customPathType = "directory"; // New state to track directory or executable selection
-  let isLinux = false;
+  let selectedOption = $state("steam");
+  let showCustomInput = $state(false);
+  let selectedPath = $state("");
+  let customPathType = $state("directory");
+  let isLinux = $state(false);
 
   onMount(async () => {
     try {
@@ -83,7 +83,7 @@
     }
   };
 
-  let isLoading = false;
+  let isLoading = $state(false);
 
   // All invocations use strongly-typed wrappers in ../utils/tauriInvoke
 
@@ -162,7 +162,7 @@
 </script>
 
 <div class="page-wrapper">
-  <div class="container" class:expanded={showCustomInput}>
+  <div class={["container", { expanded: showCustomInput }]}>
     <h2>Where is Balatro?</h2>
     <p>Select Balatro Path</p>
 
@@ -174,7 +174,7 @@
           value="steam"
           disabled={isLoading}
           bind:group={selectedOption}
-          on:change={() => handleOptionChange("steam")}
+          onchange={() => handleOptionChange("steam")}
         />
         <span class="radio-text">Steam</span>
       </label>
@@ -187,7 +187,7 @@
             value="custom"
             disabled={isLoading}
             bind:group={selectedOption}
-            on:change={() => handleOptionChange("custom")}
+            onchange={() => handleOptionChange("custom")}
           />
           <span class="radio-text">Custom</span>
         </label>
@@ -202,16 +202,16 @@
       >
         <div class="path-type-selector">
           <button
-            class:active={customPathType === "directory"}
-            on:click={() => (customPathType = "directory")}
+            class={{ active: customPathType === "directory" }}
+            onclick={() => (customPathType = "directory")}
             disabled={isLoading}
           >
             <FolderDot size={16} />
             Directory
           </button>
           <button
-            class:active={customPathType === "executable"}
-            on:click={() => (customPathType = "executable")}
+            class={{ active: customPathType === "executable" }}
+            onclick={() => (customPathType = "executable")}
             disabled={isLoading}
           >
             <FileDigit size={16} />
@@ -226,7 +226,7 @@
               ? "Choose Balatro Directory"
               : "Choose Balatro Executable"}
             disabled={isLoading}
-            on:click={handlePathSelect}
+            onclick={handlePathSelect}
             value={selectedPath ? truncatePath(selectedPath) : ""}
             readonly
           />
@@ -239,9 +239,8 @@
         <div class="overlay"></div>
       {/if}
       <button
-        class="action-button"
-        class:loading={isLoading}
-        on:click={handleClick}
+        class={["action-button", { loading: isLoading }]}
+        onclick={handleClick}
         disabled={isLoading}
       >
         {#if isLoading}

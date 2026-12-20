@@ -8,16 +8,16 @@
   import { Check } from "lucide-svelte";
   import { launchBalatro } from "../utils/launch";
 
-  let showAlert = false;
+  let showAlert = $state(false);
   let isLinux = false;
-  let isLaunching = false;
+  let isLaunching = $state(false);
   let launchViaSteam = false;
   let launchCheckTimer: ReturnType<typeof setInterval> | null = null;
   let launchTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Launch mode state
-  let launchMode: "modded" | "vanilla" = "modded";
-  let dropdownOpen = false;
+  let launchMode: "modded" | "vanilla" = $state("modded");
+  let dropdownOpen = $state(false);
 
   onMount(async () => {
     try {
@@ -239,29 +239,27 @@
     {#if dropdownOpen}
       <div class="dropdown-menu">
         <button
-          class="dropdown-item"
-          class:active={launchMode === "modded"}
+          class={["dropdown-item", { active: launchMode === "modded" }]}
           onclick={() => setMode("modded")}
         >
-          <span class="check"
-            >{#if launchMode === "modded"}<Check
+          <span class="check">
+            {#if launchMode === "modded"}<Check
                 size={16}
                 strokeWidth={3}
-              />{/if}</span
-          >
+              />{/if}
+          </span>
           Modded
         </button>
         <button
-          class="dropdown-item"
-          class:active={launchMode === "vanilla"}
+          class={["dropdown-item", { active: launchMode === "vanilla" }]}
           onclick={() => setMode("vanilla")}
         >
-          <span class="check"
-            >{#if launchMode === "vanilla"}<Check
+          <span class="check">
+            {#if launchMode === "vanilla"}<Check
                 size={16}
                 strokeWidth={3}
-              />{/if}</span
-          >
+              />{/if}
+          </span>
           Vanilla
         </button>
       </div>

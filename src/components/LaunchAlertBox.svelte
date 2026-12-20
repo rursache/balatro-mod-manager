@@ -1,16 +1,21 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { fade } from "svelte/transition";
   import { invoke } from "@tauri-apps/api/core";
   import { X } from "lucide-svelte";
-  import { modal } from "../utils/modalStack";
+  import { trapModal } from "../utils/modalStack";
 
-  export let show: boolean = false;
-  export let onClose: () => void;
+  interface Props {
+    show?: boolean;
+    onClose: () => void;
+  }
 
-  let disableLaunchButton = false;
-  let disableCheckButton = false;
+  let { show = false, onClose }: Props = $props();
 
-  let isError: boolean = false;
+  let disableLaunchButton = $state(false);
+  let disableCheckButton = $state(false);
+
+  let isError: boolean = $state(false);
 
   async function handleLaunch() {
     disableLaunchButton = true;
@@ -49,30 +54,34 @@
     }
   }
 
-  $: if (!show) {
-    disableLaunchButton = false;
-    disableCheckButton = false;
-  }
+  $effect.pre(() => {
+    if (!show) {
+      untrack(() => {
+        disableLaunchButton = false;
+        disableCheckButton = false;
+      });
+    }
+  });
 </script>
 
 {#if show}
   <div
     class="overlay"
     transition:fade={{ duration: 100 }}
-    use:modal={{ onEscape: onClose }}
+    {@attach trapModal(() => ({ onEscape: onClose }))}
   >
     <div class="alert-box">
-      <button class="close-button" on:click={onClose} class:hidden={isError}>
+      <button class={["close-button", { hidden: isError }]} onclick={onClose}>
         <div class="close-icon-container">
           <X size={13} />
         </div>
       </button>
-      <div class="content" class:hidden={isError}>
+      <div class={["content", { hidden: isError }]}>
         <h2 id="alert-title-first">Steam is not running. Are you sure?</h2>
         <div class="button-container">
           <button
             class="launch-button"
-            on:click={handleLaunch}
+            onclick={handleLaunch}
             disabled={disableLaunchButton}
           >
             {#if disableLaunchButton}
@@ -83,7 +92,7 @@
           </button>
           <button
             class="check-button"
-            on:click={handleCheckAgain}
+            onclick={handleCheckAgain}
             disabled={disableCheckButton}
           >
             {#if disableCheckButton}
@@ -96,7 +105,7 @@
       </div>
       {#if isError}
         <div class="error-message" transition:fade={{ duration: 200 }}>
-          <h2 id="alert-title" class:shake={isError}>
+          <h2 id="alert-title" class={{ shake: isError }}>
             Steam is still not running!
           </h2>
         </div>

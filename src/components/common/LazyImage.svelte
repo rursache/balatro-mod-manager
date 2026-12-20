@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, onDestroy, createEventDispatcher } from "svelte";
+  import { onMount, onDestroy, untrack } from "svelte";
   import { assets } from "$app/paths";
   import {
     cacheUrlMemo,
@@ -14,28 +14,42 @@
     thumbnailKey,
     type ThumbnailRequest,
   } from "../../utils/thumbnailRequests";
-
-  export let src: string;
-  export let alt: string = "";
-  export let fallbackSrc: string | void;
-  export let defaultSrc: string = "/images/cover.jpg";
-  export let className: string = "";
-  // Optional caching by title: when provided, we try to use a cached
-  // thumbnail and download `remoteSrc` into the cache once in view
-  export let cacheTitle: string | void;
-  // Catalog id, keys the cache instead of the title when set
-  export let cacheId: string | void = undefined;
-  export let remoteSrc: string | void = undefined;
-  export let enableCache: boolean = true;
-  export let deferLoad: boolean = false;
-  export let hasThumbnail: boolean = true;
-  // How far outside the scroll container an image starts loading
-  export let rootMargin: string | void = undefined;
-
-  // Emit load/error for parent if needed
-  const dispatch = createEventDispatcher();
   import { invoke, convertFileSrc } from "@tauri-apps/api/core";
   import { configDir, join } from "@tauri-apps/api/path";
+
+  interface Props {
+    src: string;
+    alt?: string;
+    fallbackSrc?: string | void;
+    defaultSrc?: string;
+    className?: string;
+    cacheTitle?: string | void;
+    cacheId?: string | void;
+    remoteSrc?: string | void;
+    enableCache?: boolean;
+    deferLoad?: boolean;
+    hasThumbnail?: boolean;
+    rootMargin?: string | void;
+    onload?: () => void;
+    onerror?: () => void;
+  }
+
+  let {
+    src,
+    alt = "",
+    fallbackSrc,
+    defaultSrc = "/images/cover.jpg",
+    className = "",
+    cacheTitle,
+    cacheId = undefined,
+    remoteSrc = undefined,
+    enableCache = true,
+    deferLoad = false,
+    hasThumbnail = true,
+    rootMargin = undefined,
+    onload,
+    onerror,
+  }: Props = $props();
 
   const ua =
     typeof navigator !== "undefined" ? navigator.userAgent.toLowerCase() : "";
@@ -51,37 +65,38 @@
   setMaxConcurrentLoads(isLinux ? 2 : 6);
   let releaseCurrent: (() => void) | null = null;
 
-  let wrapper: HTMLDivElement | null = null;
-  let currentSrc: string | null = null;
+  let wrapper: HTMLDivElement | null = $state(null);
+  let currentSrc: string | null = $state(null);
   let triedFallback = false;
-  let loading = false;
-  let usingDefault = false; // show static cover when thumbnail is missing
-  let loaded = false; // only show <img> when real image decoded
+  let loading = $state(false);
+  let usingDefault = $state(false); // show static cover when thumbnail is missing
+  let loaded = $state(false); // only show <img> when real image decoded
   let loadTimer: number | null = null;
   const LOAD_TIMEOUT_MS = 8000;
   let spinnerDelayTimer: number | null = null;
   // Delay spinner so broken/missing thumbnails (often 404 quickly) won't show it
   const SPINNER_DELAY_MS = 700;
-  let showSpinner = false;
-  let showSpinnerOverlay = false;
+  let showSpinner = $state(false);
   // When we decide to show default for a given src, remember it so we don't retry
-  let lockDefaultFor: string | null = null;
+  let lockDefaultFor: string | null = $state(null);
   // Shared intersection observer pool handles offscreen loading.
   let unobserve: (() => void) | null = null;
-  let inView = false;
+  let inView = $state(false);
   let localFileFallback: string | null = null;
   let triedLocalFileFallback = false;
   let loadGeneration = 0;
   let destroyed = false;
   // Cached thumbnail found or downloaded for cacheTitle, wins over `src`
-  let resolvedOverride: string | null = null;
-  let overrideTitle: string | void = cacheTitle
-    ? thumbnailKey(cacheTitle, cacheId || null)
-    : cacheTitle;
+  let resolvedOverride: string | null = $state(null);
+  let overrideTitle: string | void = $state(
+    untrack(() =>
+      cacheTitle ? thumbnailKey(cacheTitle, cacheId || null) : cacheTitle,
+    ),
+  );
   let remoteRequest: ThumbnailRequest | null = null;
-  let fetchingRemote = false;
+  let fetchingRemote = $state(false);
   // cacheTitle|remoteSrc pair already tried while in view, avoids refetching on every scroll
-  let attemptedKey: string | null = null;
+  let attemptedKey: string | null = $state(null);
 
   function releaseSlot() {
     if (releaseCurrent) {
@@ -319,7 +334,7 @@
       loaded = true;
       showSpinner = false;
       releaseSlot();
-      dispatch("load");
+      onload?.();
       return;
     }
     loading = true;
@@ -359,7 +374,7 @@
     loaded = true;
     showSpinner = false;
     releaseSlot();
-    dispatch("load");
+    onload?.();
   }
 
   function useLocalFileFallback(): boolean {
@@ -399,7 +414,7 @@
       usingDefault = false;
       if (isDefaultResolved(fallbackSrc)) {
         resetToDefault();
-        dispatch("error");
+        onerror?.();
         lockDefaultFor = src ?? null;
         releaseSlot();
         return;
@@ -419,7 +434,7 @@
     } else {
       // Switch to static default cover and hide the spinner
       resetToDefault();
-      dispatch("error");
+      onerror?.();
       lockDefaultFor = src ?? null;
       releaseSlot();
     }
@@ -439,7 +454,7 @@
       usingDefault = false;
       if (isDefaultResolved(fallbackSrc)) {
         resetToDefault();
-        dispatch("error");
+        onerror?.();
         lockDefaultFor = src ?? null;
         releaseSlot();
         return;
@@ -456,7 +471,7 @@
       }, SPINNER_DELAY_MS) as unknown as number;
     } else {
       resetToDefault();
-      dispatch("error");
+      onerror?.();
       lockDefaultFor = src ?? null;
       releaseSlot();
     }
@@ -487,7 +502,7 @@
     showSpinner = false;
     releaseSlot();
     stopObserving();
-    dispatch("load");
+    onload?.();
     return true;
   }
 
@@ -607,68 +622,88 @@
     stopObserving();
   });
 
-  $: cacheKey = cacheTitle
-    ? thumbnailKey(cacheTitle, cacheId || null)
-    : cacheTitle;
+  let cacheKey = $derived(
+    cacheTitle ? thumbnailKey(cacheTitle, cacheId || null) : cacheTitle,
+  );
 
-  $: if (cacheKey !== overrideTitle) {
-    overrideTitle = cacheKey;
-    resolvedOverride = null;
-    attemptedKey = null;
-    cancelRemote();
-  }
-
-  $: effectiveSrc = resolvedOverride ?? src;
-
-  // Reset when src changes so pagination or prop updates reload correct image
-  $: if (effectiveSrc && effectiveSrc.trim().length > 0) {
-    const srcStr = effectiveSrc.trim();
-    const resolved = resolveLocal(srcStr);
-    // If we previously locked default for this src, keep showing default without retrying
-    if (lockDefaultFor === srcStr) {
-      if (!usingDefault) resetToDefault();
-    } else if (
-      usingDefault &&
-      isValidSrc(srcStr) &&
-      !isDefaultResolved(srcStr) &&
-      resolved
-    ) {
-      // A real src arrived after we were showing default; switch and load it.
-      usingDefault = false;
-      currentSrc = null;
-      if (inView && !deferLoad) tryLoadCachedOrStart();
-      else ensureObserved();
-    } else if (!isValidSrc(srcStr) || isDefaultResolved(srcStr)) {
-      if (!usingDefault) resetToDefault();
-      lockDefaultFor = srcStr;
-    } else if (currentSrc !== resolved && !usingDefault) {
-      if (inView && !deferLoad) tryLoadCachedOrStart();
-      else ensureObserved();
-    } else if (currentSrc === null && !usingDefault) {
-      if (inView && !deferLoad) tryLoadCachedOrStart();
-      else ensureObserved();
+  $effect.pre(() => {
+    if (cacheKey !== overrideTitle) {
+      untrack(() => {
+        overrideTitle = cacheKey;
+        resolvedOverride = null;
+        attemptedKey = null;
+        cancelRemote();
+      });
     }
-  } else {
-    // If no src is provided, immediately show the static default cover
-    resetToDefault();
-    lockDefaultFor = effectiveSrc ?? null;
+  });
+
+  let effectiveSrc = $derived(resolvedOverride ?? src);
+
+  $effect.pre(() => {
+    void [
+      effectiveSrc,
+      lockDefaultFor,
+      usingDefault,
+      inView,
+      deferLoad,
+      currentSrc,
+    ];
+    untrack(syncWithSrc);
+  });
+
+  function syncWithSrc() {
+    if (effectiveSrc && effectiveSrc.trim().length > 0) {
+      const srcStr = effectiveSrc.trim();
+      const resolved = resolveLocal(srcStr);
+      if (lockDefaultFor === srcStr) {
+        if (!usingDefault) resetToDefault();
+      } else if (
+        usingDefault &&
+        isValidSrc(srcStr) &&
+        !isDefaultResolved(srcStr) &&
+        resolved
+      ) {
+        usingDefault = false;
+        currentSrc = null;
+        if (inView && !deferLoad) tryLoadCachedOrStart();
+        else ensureObserved();
+      } else if (!isValidSrc(srcStr) || isDefaultResolved(srcStr)) {
+        if (!usingDefault) resetToDefault();
+        lockDefaultFor = srcStr;
+      } else if (currentSrc !== resolved && !usingDefault) {
+        if (inView && !deferLoad) tryLoadCachedOrStart();
+        else ensureObserved();
+      } else if (currentSrc === null && !usingDefault) {
+        if (inView && !deferLoad) tryLoadCachedOrStart();
+        else ensureObserved();
+      }
+    } else {
+      resetToDefault();
+      lockDefaultFor = effectiveSrc ?? null;
+    }
   }
 
-  $: attemptKey = `${cacheKey ?? ""}|${remoteSrc ?? ""}`;
+  let attemptKey = $derived(`${cacheKey ?? ""}|${remoteSrc ?? ""}`);
 
-  $: if (
-    !deferLoad &&
-    inView &&
-    !loaded &&
-    !loading &&
-    !fetchingRemote &&
-    attemptedKey !== attemptKey
-  ) {
-    attemptedKey = attemptKey;
-    tryLoadCachedOrStart();
-  }
+  $effect.pre(() => {
+    if (
+      !deferLoad &&
+      inView &&
+      !loaded &&
+      !loading &&
+      !fetchingRemote &&
+      attemptedKey !== attemptKey
+    ) {
+      untrack(() => {
+        attemptedKey = attemptKey;
+        tryLoadCachedOrStart();
+      });
+    }
+  });
 
-  $: showSpinnerOverlay = hasThumbnail && (showSpinner || fetchingRemote);
+  let showSpinnerOverlay = $derived(
+    hasThumbnail && (showSpinner || fetchingRemote),
+  );
 </script>
 
 <div
@@ -690,8 +725,8 @@
       <img
         src={currentSrc}
         {alt}
-        on:load={handleLoad}
-        on:error={handleError}
+        onload={handleLoad}
+        onerror={handleError}
         draggable="false"
         decoding="async"
         aria-hidden={!loaded}

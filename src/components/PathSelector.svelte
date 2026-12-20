@@ -6,12 +6,12 @@
   import { onMount } from "svelte";
   import { browser } from "$app/environment";
 
-  let selectedPath = "";
-  let placeholder = "Choose Balatro Path";
-  let isLoading = false;
-  let selectMode = "directory"; // Can be "directory" or "executable"
-  let isLinux = false;
-  let showSteamOnlyNotice = false;
+  let selectedPath = $state("");
+  let placeholder = $state("Choose Balatro Path");
+  let isLoading = $state(false);
+  let selectMode = $state("directory");
+  let isLinux = $state(false);
+  let showSteamOnlyNotice = $state(false);
 
   onMount(async () => {
     try {
@@ -94,9 +94,7 @@
 
       if (isValid) {
         const storedPath = (await invoke("get_balatro_path")) as
-          | string
-          | null
-          | void;
+          string | null | void;
         const normalizedPath =
           typeof storedPath === "string" && storedPath.length > 0
             ? storedPath
@@ -140,17 +138,15 @@
   {#if !isLinux}
     <div class="toggle-buttons">
       <button
-        class="path-type-button"
-        class:active={selectMode === "directory"}
-        on:click={() => (selectMode = "directory")}
+        class={["path-type-button", { active: selectMode === "directory" }]}
+        onclick={() => (selectMode = "directory")}
       >
         <FolderDot size={16} />
         Select Directory
       </button>
       <button
-        class="path-type-button"
-        class:active={selectMode === "executable"}
-        on:click={() => (selectMode = "executable")}
+        class={["path-type-button", { active: selectMode === "executable" }]}
+        onclick={() => (selectMode = "executable")}
       >
         <FileDigit size={16} />
         Select Executable
@@ -171,7 +167,7 @@
         type="text"
         placeholder={truncatePath(placeholder)}
         value={selectedPath ? truncatePath(selectedPath) : ""}
-        on:click={handlePathSelect}
+        onclick={handlePathSelect}
         readonly
         disabled={isLoading}
       />
@@ -182,7 +178,7 @@
       path.
     </p>
   {/if}
-  <button class="steam-button" on:click={setSteamPath} disabled={isLoading}>
+  <button class="steam-button" onclick={setSteamPath} disabled={isLoading}>
     {#if isLoading}
       <div class="throbber"></div>
     {:else}

@@ -11,7 +11,11 @@
     WIKI_URL,
   } from "../../constants/links";
 
-  export let version = "";
+  interface Props {
+    version?: string;
+  }
+
+  let { version = "" }: Props = $props();
 
   const open = async (url: string) => {
     try {
@@ -48,17 +52,17 @@
       </div>
 
       <div class="button-container">
-        <button class="wiki-button" on:click={() => open(WIKI_URL)}>
+        <button class="wiki-button" onclick={() => open(WIKI_URL)}>
           <BookOpen size={20} />
           <span>Visit Wiki</span>
         </button>
-        <button class="github-button" on:click={() => open(APP_REPO_URL)}>
+        <button class="github-button" onclick={() => open(APP_REPO_URL)}>
           <Github size={20} />
           <span>GitHub</span>
         </button>
         <button
           class="report-button"
-          on:click={() => reportIssueStore.set({ visible: true })}
+          onclick={() => reportIssueStore.set({ visible: true })}
         >
           <Bug size={20} />
           <span>Report an issue</span>
@@ -76,15 +80,15 @@
       </div>
       <span class="profile-title">
         Maintained by
-        <button class="credit-link" on:click={() => open(MAINTAINER_URL)}
-          >Radu Ursache</button
-        >
+        <button class="credit-link" onclick={() => open(MAINTAINER_URL)}>
+          Radu Ursache
+        </button>
       </span>
       <span class="profile-subtitle">
         Originally created by
-        <button class="credit-link" on:click={() => open(ORIGINAL_AUTHOR_URL)}
-          >Efe (Skyline)</button
-        >
+        <button class="credit-link" onclick={() => open(ORIGINAL_AUTHOR_URL)}>
+          Efe (Skyline)
+        </button>
       </span>
     </div>
   </div>

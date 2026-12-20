@@ -29,7 +29,7 @@
     multiplayerStatusStore,
     multiplayerUninstallRequest,
   } from "../../stores/multiplayerStatus";
-  import { modal } from "../../utils/modalStack";
+  import { trapModal } from "../../utils/modalStack";
   import { launchBalatro } from "../../utils/launch";
   import {
     TRACKS,
@@ -501,7 +501,9 @@
         disabled={busy !== null}
         title="Check Thunderstore for new versions"
       >
-        <span class:spinning={busy === "refresh"}><RefreshCw size={16} /></span>
+        <span class={{ spinning: busy === "refresh" }}>
+          <RefreshCw size={16} />
+        </span>
         Refresh
       </button>
     </div>
@@ -568,11 +570,10 @@
       <h3>Track</h3>
       <div class="track-grid" role="radiogroup" aria-label="Multiplayer track">
         {#each TRACKS as track (track)}
-          {@const info = trackInfo(status, track)}
+          {const info = $derived(trackInfo(status, track))}
           {#if info}
             <button
-              class="track-card"
-              class:selected={selectedTrack === track}
+              class={["track-card", { selected: selectedTrack === track }]}
               role="radio"
               aria-checked={selectedTrack === track}
               onclick={() => selectTrack(track)}
@@ -616,19 +617,19 @@
               <div class="versions">
                 <span>
                   Installed
-                  <strong
-                    >{info.installed
+                  <strong>
+                    {info.installed
                       ? versionLabel(info.installed_version)
-                      : "none"}</strong
-                  >
+                      : "none"}
+                  </strong>
                 </span>
                 <span>
                   Latest
-                  <strong
-                    >{info.latest_version
+                  <strong>
+                    {info.latest_version
                       ? versionLabel(info.latest_version)
-                      : "unavailable"}</strong
-                  >
+                      : "unavailable"}
+                  </strong>
                 </span>
                 {#if info.update_available}
                   <span class="update-hint">Update available</span>
@@ -642,12 +643,17 @@
       <div class="actions">
         {#if action}
           <button
-            class="action-button"
-            class:primary={action.kind === "install" ||
-              action.kind === "replace" ||
-              action.kind === "add_modes"}
-            class:update={action.kind === "update"}
-            class:neutral={action.kind === "none"}
+            class={[
+              "action-button",
+              {
+                primary:
+                  action.kind === "install" ||
+                  action.kind === "replace" ||
+                  action.kind === "add_modes",
+                update: action.kind === "update",
+                neutral: action.kind === "none",
+              },
+            ]}
             onclick={upgradeInstead ? startMigration : startInstall}
             disabled={(upgradeInstead
               ? !migration?.available
@@ -707,18 +713,18 @@
       {:else}
         <div class="mode-grid">
           {#each status.gamemodes as mode (mode.full_name ?? mode.mod_id ?? mode.title)}
-            {@const selectable = isModeSelectable(
-              mode,
-              selectedTrack,
-              status.listing_available,
+            {const selectable = $derived(
+              isModeSelectable(mode, selectedTrack, status.listing_available),
             )}
-            {@const checked =
+            {const checked = $derived(
               mode.installed ||
-              (!!mode.full_name && selectedModes.includes(mode.full_name))}
+                (!!mode.full_name && selectedModes.includes(mode.full_name)),
+            )}
             <button
-              class="mode-card"
-              class:checked
-              class:coming-soon={mode.coming_soon}
+              class={[
+                "mode-card",
+                { checked, "coming-soon": mode.coming_soon },
+              ]}
               role="checkbox"
               aria-checked={checked}
               disabled={!selectable}
@@ -818,9 +824,9 @@
     <div class="notice ranked-notice">
       <ShieldAlert size={22} />
       <div class="notice-body">
-        <strong
-          >Ranked requires the official Balatro Essentials Toolkit (BET)</strong
-        >
+        <strong>
+          Ranked requires the official Balatro Essentials Toolkit (BET)
+        </strong>
         <p>
           BMM installs the official {status?.namespace ?? "BalatroMultiplayer"} packages
           from Thunderstore for casual lobbies only, ranked matches only work through
@@ -847,7 +853,7 @@
     tabindex="0"
     transition:fade={{ duration: 150 }}
     onpointerdown={cancelConfirm}
-    use:modal={{ onEscape: cancelConfirm }}
+    {@attach trapModal(() => ({ onEscape: cancelConfirm }))}
   >
     <div
       class="confirm-modal"

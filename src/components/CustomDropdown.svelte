@@ -69,12 +69,7 @@
 
 <svelte:window onclick={handleClickOutside} />
 
-<div
-  class="dropdown"
-  class:disabled
-  class:open={isOpen}
-  bind:this={dropdownRef}
->
+<div class={["dropdown", { disabled, open: isOpen }]} bind:this={dropdownRef}>
   <button
     type="button"
     class="dropdown-trigger"
@@ -97,8 +92,7 @@
       {#each options as option (option.value)}
         <button
           type="button"
-          class="dropdown-item"
-          class:selected={option.value === value}
+          class={["dropdown-item", { selected: option.value === value }]}
           onclick={() => select(option.value)}
           role="option"
           aria-selected={option.value === value}

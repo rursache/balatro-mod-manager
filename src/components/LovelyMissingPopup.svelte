@@ -3,7 +3,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { addMessage } from "$lib/stores";
   import { lovelyPopupStore } from "../stores/modStore";
-  import { modal } from "../utils/modalStack";
+  import { trapModal } from "../utils/modalStack";
 
   let isWindows = $state<boolean>(false);
   let balatroPath = $state<string | null>(null);
@@ -99,7 +99,7 @@
   <div
     class="modal-background"
     transition:fade={{ duration: 160 }}
-    use:modal={{ onEscape: close }}
+    {@attach trapModal(() => ({ onEscape: close }))}
   >
     <div
       class="modal"
@@ -158,9 +158,9 @@
             Launch Anyway
           </button>
         {/if}
-        <button class="close-button" data-autofocus onclick={close}
-          >Close</button
-        >
+        <button class="close-button" data-autofocus onclick={close}>
+          Close
+        </button>
       </div>
     </div>
   </div>

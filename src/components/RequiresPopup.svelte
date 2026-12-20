@@ -3,7 +3,7 @@
   import { fade, scale } from "svelte/transition";
   import { invoke } from "@tauri-apps/api/core";
   import { requiresPopupStore } from "../stores/modStore";
-  import { modal } from "../utils/modalStack";
+  import { trapModal } from "../utils/modalStack";
 
   let steamoddedInstalled = $state(false);
   let talismanInstalled = $state(false);
@@ -46,7 +46,7 @@
   <div
     class="popup-overlay"
     transition:fade={{ duration: 200 }}
-    use:modal={{ onEscape: handleClose }}
+    {@attach trapModal(() => ({ onEscape: handleClose }))}
   >
     <div
       class="popup-content"

@@ -9,23 +9,28 @@
     updateAvailableStore,
   } from "../stores/modStore";
   import { forceRefreshCache } from "../stores/modCache";
-  import { modal } from "../utils/modalStack";
-
-  // Component props for callbacks
-  export let onUninstalled: (event: {
-    detail: { modName: string; success: boolean; action: string };
-  }) => void = () => {};
-
-  export let onError: (event: { detail: unknown }) => void = () => {};
-
-  // Expose component state as props - but also subscribe to the store
-  export let show = false;
-  export let modName = "";
-  export let modPath = "";
-  export let dependents: string[] = [];
-
-  // Subscribe to the store changes
+  import { trapModal } from "../utils/modalStack";
   import { onMount } from "svelte";
+
+  interface Props {
+    onUninstalled?: (event: {
+      detail: { modName: string; success: boolean; action: string };
+    }) => void;
+    onError?: (event: { detail: unknown }) => void;
+    show?: boolean;
+    modName?: string;
+    modPath?: string;
+    dependents?: string[];
+  }
+
+  let {
+    onUninstalled = () => {},
+    onError = () => {},
+    show = $bindable(false),
+    modName = $bindable(""),
+    modPath = $bindable(""),
+    dependents = $bindable([]),
+  }: Props = $props();
 
   onMount(() => {
     const unsubscribe = uninstallDialogStore.subscribe((state) => {
@@ -38,8 +43,8 @@
     return unsubscribe;
   });
 
-  let action: "cancel" | "force" | "cascade" | null = null;
-  let isUninstalling = false;
+  let action: "cancel" | "force" | "cascade" | null = $state(null);
+  let isUninstalling = $state(false);
 
   // Resolve path from DB when not provided
   async function resolvePathIfNeeded(
@@ -178,7 +183,7 @@
   <div
     class="dialog-overlay"
     transition:fade={{ duration: 160 }}
-    use:modal={{ onEscape: closeDialog }}
+    {@attach trapModal(() => ({ onEscape: closeDialog }))}
   >
     <div class="dialog-content" transition:scale={{ duration: 160 }}>
       <h2>Uninstall {modName}?</h2>
@@ -228,11 +233,13 @@
             onclick={() => {
               action = null;
               handleUninstall();
-            }}>Confirm</button
+            }}
           >
-          <button onclick={closeDialog} class="force-button" data-autofocus
-            >Cancel</button
-          >
+            Confirm
+          </button>
+          <button onclick={closeDialog} class="force-button" data-autofocus>
+            Cancel
+          </button>
         </div>
       {/if}
     </div>

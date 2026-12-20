@@ -41,7 +41,7 @@
   import LazyImage from "../common/LazyImage.svelte";
   import { isLinuxPlatform } from "$lib/platform";
   import { hasActivePopup } from "../../stores/popupManager";
-  import { getTopModal, modal } from "../../utils/modalStack";
+  import { getTopModal, trapModal } from "../../utils/modalStack";
   import { reinstallMod } from "../../stores/reinstall";
   import {
     hasSourceSwitch,
@@ -1413,7 +1413,10 @@
   role="presentation"
   bind:this={modView}
   transition:fade={{ duration: 160, easing: cubicOut }}
-  use:modal={{ onEscape: handleModalEscape, initialFocus: ".close-button" }}
+  {@attach trapModal(() => ({
+    onEscape: handleModalEscape,
+    initialFocus: ".close-button",
+  }))}
   onmousedown={handleBackdropMousedown}
   onclick={handleBackdropClick}
 >
@@ -1445,7 +1448,7 @@
 
     <div class="panel-body default-scrollbar" bind:this={panelBody}>
       <aside class="side-column">
-        <div class="cover" class:default-cover={isDefaultCover(mod.image)}>
+        <div class={["cover", { "default-cover": isDefaultCover(mod.image) }]}>
           <LazyImage
             src={mod.image}
             fallbackSrc={mod.imageFallback}
@@ -1461,8 +1464,7 @@
           {#if isInstalled}
             <button
               type="button"
-              class="btn toggle-button"
-              class:enabled={modEnabled}
+              class={["btn toggle-button", { enabled: modEnabled }]}
               aria-pressed={modEnabled}
               title={modEnabled ? "Disable Mod" : "Enable Mod"}
               onclick={toggleModEnabled}
@@ -1488,8 +1490,10 @@
           {:else}
             <button
               type="button"
-              class="btn primary download-button"
-              class:installed={isInstalled}
+              class={[
+                "btn primary download-button",
+                { installed: isInstalled },
+              ]}
               disabled={isInstalled || busy}
               onclick={() => installMod(mod)}
             >
@@ -1593,8 +1597,7 @@
                 {#each ["thunderstore", "index"] as const as option (option)}
                   <button
                     type="button"
-                    class="segment"
-                    class:active={selectedSource === option}
+                    class={["segment", { active: selectedSource === option }]}
                     aria-pressed={selectedSource === option}
                     title={trackedSource === option
                       ? `Installed from ${SOURCE_LABELS[option]}`
@@ -1726,9 +1729,13 @@
                         : ""}
                     </span>
                     <span
-                      class="dep-state"
-                      class:ok={plan.steamodded.satisfied}
-                      class:missing={!plan.steamodded.satisfied}
+                      class={[
+                        "dep-state",
+                        {
+                          ok: plan.steamodded.satisfied,
+                          missing: !plan.steamodded.satisfied,
+                        },
+                      ]}
                     >
                       {plan.steamodded.satisfied
                         ? "installed"
@@ -1742,9 +1749,13 @@
                   <li>
                     <span class="dep-name">Talisman</span>
                     <span
-                      class="dep-state"
-                      class:ok={plan.talisman.installed}
-                      class:missing={!plan.talisman.installed}
+                      class={[
+                        "dep-state",
+                        {
+                          ok: plan.talisman.installed,
+                          missing: !plan.talisman.installed,
+                        },
+                      ]}
                     >
                       {plan.talisman.installed ? "installed" : "missing"}
                     </span>
@@ -1756,9 +1767,13 @@
                       Lovely {plan.lovely.min_version}+
                     </span>
                     <span
-                      class="dep-state"
-                      class:ok={plan.lovely.satisfied}
-                      class:missing={!plan.lovely.satisfied}
+                      class={[
+                        "dep-state",
+                        {
+                          ok: plan.lovely.satisfied,
+                          missing: !plan.lovely.satisfied,
+                        },
+                      ]}
                     >
                       {plan.lovely.satisfied ? "installed" : "update needed"}
                     </span>

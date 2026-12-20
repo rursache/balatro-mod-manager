@@ -5,7 +5,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { openExternal } from "$lib/opener";
   import { reportIssueStore } from "../stores/modStore";
-  import { modal } from "../utils/modalStack";
+  import { trapModal } from "../utils/modalStack";
 
   let title = $state("");
   let description = $state("");
@@ -114,11 +114,11 @@
   <div
     class="modal-background"
     transition:fade={{ duration: 160 }}
-    use:modal={{
+    {@attach trapModal(() => ({
       onEscape: () => {
         if (!submitting) close();
       },
-    }}
+    }))}
   >
     <div
       class="modal"
@@ -157,9 +157,9 @@
       <div class="counter">{description.length}/{DESC_MAX}</div>
 
       <div class="buttons">
-        <button class="cancel" onclick={close} disabled={submitting}
-          >Cancel</button
-        >
+        <button class="cancel" onclick={close} disabled={submitting}>
+          Cancel
+        </button>
         <button class="submit" onclick={handleSubmit} disabled={submitting}>
           {#if submitting}Opening...{:else}Open GitHub Issue{/if}
         </button>
@@ -172,7 +172,7 @@
   <div
     class="modal-background"
     transition:fade={{ duration: 160 }}
-    use:modal={{ onEscape: () => (showCopyPrompt = false) }}
+    {@attach trapModal(() => ({ onEscape: () => (showCopyPrompt = false) }))}
   >
     <div
       class="modal"
@@ -198,11 +198,13 @@
         <button
           class="cancel"
           onclick={() => (showCopyPrompt = false)}
-          disabled={copying}>No</button
+          disabled={copying}
         >
-        <button class="cancel" onclick={openLogsFolder} disabled={copying}
-          >Open Logs Folder</button
-        >
+          No
+        </button>
+        <button class="cancel" onclick={openLogsFolder} disabled={copying}>
+          Open Logs Folder
+        </button>
         <button class="submit" onclick={copyLogToClipboard} disabled={copying}>
           {#if copying}Copying...{:else}Copy Log{/if}
         </button>

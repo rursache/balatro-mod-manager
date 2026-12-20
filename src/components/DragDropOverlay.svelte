@@ -6,8 +6,8 @@
   import { Archive } from "lucide-svelte";
   import { isSupportedArchive } from "../utils/archive";
 
-  let isProcessing = false;
-  let isDragging = false;
+  let isProcessing = $state(false);
+  let isDragging = $state(false);
   let unlisten: (() => void) | null = null;
 
   // Use Tauri's inferred event types from `onDragDropEvent`.

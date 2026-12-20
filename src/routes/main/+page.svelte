@@ -395,15 +395,15 @@
     <div class="brand" data-tauri-drag-region>
       <h1 data-tauri-drag-region>Balatro Mod Manager</h1>
       {#if appVersion}
-        <span class="app-version" data-testid="header-version"
-          >{formatVersion(appVersion)}</span
-        >
+        <span class="app-version" data-testid="header-version">
+          {formatVersion(appVersion)}
+        </span>
       {/if}
     </div>
     <nav class="tabs" aria-label="Sections">
       {#each MAIN_TABS as tab (tab.id)}
         <button
-          class:active={activeTab === tab.id}
+          class={{ active: activeTab === tab.id }}
           aria-current={activeTab === tab.id ? "page" : undefined}
           onclick={() => selectTab(tab.id)}
         >
@@ -417,28 +417,32 @@
   </header>
 
   <div
-    class="content"
-    class:modal-open={!!$currentModView && currentSection == "mods"}
+    class={[
+      "content",
+      { "modal-open": !!$currentModView && currentSection == "mods" },
+    ]}
     bind:this={contentElement}
     style="--card-scale: {$cardScale}"
   >
     <!-- All sections stay mounted for smooth transitions -->
     <div
-      class="section-wrapper"
-      class:active={currentSection === "mods" && startupResolved}
+      class={[
+        "section-wrapper",
+        { active: currentSection === "mods" && startupResolved },
+      ]}
     >
       <Mods mod={null} {handleDependencyCheck} />
     </div>
 
-    <div class="section-wrapper" class:active={currentSection === "backups"}>
+    <div class={["section-wrapper", { active: currentSection === "backups" }]}>
       <BackupsPanel />
     </div>
 
-    <div class="section-wrapper" class:active={currentSection === "settings"}>
+    <div class={["section-wrapper", { active: currentSection === "settings" }]}>
       <Settings />
     </div>
 
-    <div class="section-wrapper" class:active={currentSection === "about"}>
+    <div class={["section-wrapper", { active: currentSection === "about" }]}>
       <About version={appVersion} />
     </div>
   </div>
@@ -457,7 +461,9 @@
           {#each Array(Math.min($paginationWindow.maxVisiblePages, $paginationWindow.totalPages)) as _, i (i)}
             {#if $paginationWindow.startPage + i <= $paginationWindow.totalPages}
               <button
-                class:active={$currentPage === $paginationWindow.startPage + i}
+                class={{
+                  active: $currentPage === $paginationWindow.startPage + i,
+                }}
                 onclick={() => goToPage($paginationWindow.startPage + i)}
               >
                 {$paginationWindow.startPage + i}

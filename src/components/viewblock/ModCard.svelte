@@ -373,12 +373,16 @@
 </script>
 
 <div
-  class="mod-card"
-  class:compact={$cardScale <= 0.85}
-  class:desc-hidden={hideDescription}
-  class:thumb-loading={!thumbLoaded}
-  class:search-spacing={searchSpacing}
-  class:selected={isSelected}
+  class={[
+    "mod-card",
+    {
+      compact: $cardScale <= 0.85,
+      "desc-hidden": hideDescription,
+      "thumb-loading": !thumbLoaded,
+      "search-spacing": searchSpacing,
+      selected: isSelected,
+    },
+  ]}
   onclick={openModView}
   onkeydown={(e) => e.key === "Enter" && openModView()}
   role="button"
@@ -387,8 +391,7 @@
 >
   {#if showCheckbox}
     <button
-      class="select-checkbox"
-      class:checked={isSelected}
+      class={["select-checkbox", { checked: isSelected }]}
       onclick={handleCheckboxClick}
       title={isSelected ? "Deselect" : "Select"}
     >
@@ -408,8 +411,8 @@
       rootMargin={rowPreloadMargin($cardScale)}
       deferLoad={deferImages}
       hasThumbnail={mod._hasThumbnail !== false}
-      on:load={handleThumbDone}
-      on:error={handleThumbDone}
+      onload={handleThumbDone}
+      onerror={handleThumbDone}
     />
 
     {#if sourceBadges.length > 0 || mod.multiplayer || mod.deprecated || mod.aiGenerated || mod.nsfw}
@@ -519,9 +522,13 @@
     {#if $installationStatus[mod.title]}
       <!-- Enable/Disable button (only shown when mod is installed) -->
       <button
-        class="toggle-button"
-        class:enabled={$modEnabledStore[mod.title] ?? isEnabled}
-        class:disabled={!($modEnabledStore[mod.title] ?? isEnabled)}
+        class={[
+          "toggle-button",
+          {
+            enabled: $modEnabledStore[mod.title] ?? isEnabled,
+            disabled: !($modEnabledStore[mod.title] ?? isEnabled),
+          },
+        ]}
         title={($modEnabledStore[mod.title] ?? isEnabled)
           ? "Disable Mod"
           : "Enable Mod"}
@@ -553,8 +560,10 @@
     {:else}
       <!-- Regular download/installed button -->
       <button
-        class="download-button"
-        class:installed={$installationStatus[mod.title]}
+        class={[
+          "download-button",
+          { installed: $installationStatus[mod.title] },
+        ]}
         disabled={$installationStatus[mod.title] ||
           $loadingStates[mod.title] ||
           (disableInstall && !$installationStatus[mod.title])}

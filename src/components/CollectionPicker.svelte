@@ -20,7 +20,7 @@
   import { get } from "svelte/store";
   import { invoke } from "@tauri-apps/api/core";
   import type { Mod } from "../stores/modStore";
-  import { modal } from "../utils/modalStack";
+  import { trapModal } from "../utils/modalStack";
 
   let newName = $state("");
   let creating = $state(false);
@@ -293,7 +293,7 @@
     role="button"
     tabindex="0"
     onpointerdown={close}
-    use:modal={{ onEscape: close }}
+    {@attach trapModal(() => ({ onEscape: close }))}
     onkeydown={(e) => {
       const target = e.target as HTMLElement | null;
       if (target && target.closest("input, textarea, button, select")) return;
@@ -333,17 +333,18 @@
       {:else}
         <div class="list">
           {#each $collectionsStore as col (col.id)}
-            {@const isMember = hasCollectionMod(
-              col,
-              $collectionPickerStore.modTitle ?? "",
-              $collectionPickerStore.modId,
+            {const isMember = $derived(
+              hasCollectionMod(
+                col,
+                $collectionPickerStore.modTitle ?? "",
+                $collectionPickerStore.modId,
+              ),
             )}
-            {@const modCount = Math.max(
-              col.modTitles.length,
-              col.modIds.length,
+            {const modCount = $derived(
+              Math.max(col.modTitles.length, col.modIds.length),
             )}
             <button class="row" onclick={() => handleToggle(col.id)}>
-              <span class="icon" class:checked={isMember}>
+              <span class={["icon", { checked: isMember }]}>
                 {#if isMember}
                   <Check size={18} strokeWidth={3} />
                 {:else}

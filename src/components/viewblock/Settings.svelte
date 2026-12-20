@@ -26,7 +26,7 @@
   import { descriptionsStore } from "../../stores/descriptions";
   import { cardScale, darkMode } from "../../stores/ui";
   import { browser } from "$app/environment";
-  import { modal } from "../../utils/modalStack";
+  import { trapModal } from "../../utils/modalStack";
   import {
     hideAiGeneratedMods,
     showDeprecatedMods,
@@ -423,9 +423,9 @@
           <div class="reindex-stats">
             <strong>Last cleanup:</strong>
             <span>Files removed: {lastReindexStats.removedFiles}</span>
-            <span
-              >Database entries cleaned: {lastReindexStats.cleanedEntries}</span
-            >
+            <span>
+              Database entries cleaned: {lastReindexStats.cleanedEntries}
+            </span>
           </div>
         {/if}
         <p class="description-small">
@@ -528,7 +528,7 @@
               onclick={closeHelpImage}
               onkeydown={handleModalKeydown}
               transition:fade={{ duration: 120 }}
-              use:modal={{ onEscape: closeHelpImage }}
+              {@attach trapModal(() => ({ onEscape: closeHelpImage }))}
             >
               <div
                 class="image-modal-content"

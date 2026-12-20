@@ -37,7 +37,7 @@
 </script>
 
 <div class="backup-card">
-  <div class="backup-icon" class:manual={isManual}>
+  <div class={["backup-icon", { manual: isManual }]}>
     {#if isManual}
       <Archive size={24} />
     {:else}
@@ -49,9 +49,9 @@
     <div class="backup-metadata">
       <span class="date">{formatBackupDate(backup.created_at)}</span>
       <span class="separator">•</span>
-      <span class="mod-count"
-        >{backup.mod_count} mod{backup.mod_count !== 1 ? "s" : ""}</span
-      >
+      <span class="mod-count">
+        {backup.mod_count} mod{backup.mod_count !== 1 ? "s" : ""}
+      </span>
       <span class="separator">•</span>
       <span class="size">{formatBytes(backup.size_bytes)}</span>
     </div>

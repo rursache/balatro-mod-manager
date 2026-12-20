@@ -3,7 +3,7 @@
   import { openExternal } from "$lib/opener";
   import { updatePopupStore } from "../stores/modStore";
   import { APP_RELEASES_URL } from "../constants/links";
-  import { modal } from "../utils/modalStack";
+  import { trapModal } from "../utils/modalStack";
 
   async function handleDownload() {
     try {
@@ -30,7 +30,7 @@
   <div
     class="modal-background"
     transition:fade={{ duration: 160 }}
-    use:modal={{ onEscape: handleClose }}
+    {@attach trapModal(() => ({ onEscape: handleClose }))}
   >
     <div
       class="modal"
@@ -39,22 +39,23 @@
       <h2>Update Available</h2>
       <p>A newer version of Balatro Mod Manager is available.</p>
       <p class="ver">
-        Current: <span class="version">v{$updatePopupStore.currentVersion}</span
-        >
+        Current: <span class="version">
+          v{$updatePopupStore.currentVersion}
+        </span>
         • Latest:
         <span class="version">v{$updatePopupStore.latestVersion}</span>
       </p>
 
       <div class="buttons">
-        <button class="download-button" onclick={handleDownload}
-          >Download</button
-        >
-        <button class="close-button" data-autofocus onclick={handleClose}
-          >Close</button
-        >
-        <button class="dontshow-button" onclick={handleDontShow}
-          >Don't show anymore</button
-        >
+        <button class="download-button" onclick={handleDownload}>
+          Download
+        </button>
+        <button class="close-button" data-autofocus onclick={handleClose}>
+          Close
+        </button>
+        <button class="dontshow-button" onclick={handleDontShow}>
+          Don't show anymore
+        </button>
       </div>
     </div>
   </div>
