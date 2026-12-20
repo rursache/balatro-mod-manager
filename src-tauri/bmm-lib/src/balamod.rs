@@ -254,53 +254,59 @@ fn normalize_non_mac_install_path(path: PathBuf) -> PathBuf {
 
 #[cfg(target_os = "macos")]
 fn normalize_mac_install_path(mut path: PathBuf) -> Option<PathBuf> {
+    if !path.exists() {
+        return None;
+    }
+
     if path.is_file() {
         path = path.parent()?.to_path_buf();
     }
 
-    let original = path.clone();
-    let mut search_root = path;
+    let love_path = find_balatro_love(&path, MAX_BUNDLE_SEARCH_DEPTH).or_else(|| {
+        path.ancestors()
+            .skip(1)
+            .take(MAX_BUNDLE_SEARCH_DEPTH)
+            .find_map(find_balatro_love_in_ancestor)
+    })?;
 
-    for _ in 0..MAX_BUNDLE_SEARCH_DEPTH {
-        if let Some(love_path) = find_balatro_love(&search_root, MAX_BUNDLE_SEARCH_DEPTH) {
-            let bundle = love_path
-                .ancestors()
-                .find(|ancestor| is_app_bundle(ancestor))
-                .map(|p| p.to_path_buf())?;
+    let bundle = love_path
+        .ancestors()
+        .find(|ancestor| is_app_bundle(ancestor))
+        .map(|p| p.to_path_buf())?;
 
-            let mut candidate = if is_app_bundle(&original) {
-                bundle.clone()
-            } else if bundle
-                .parent()
-                .map(|parent| parent == original)
-                .unwrap_or(false)
-            {
-                original.clone()
-            } else {
-                bundle.clone()
-            };
+    let mut candidate = if is_app_bundle(&path) {
+        bundle.clone()
+    } else if bundle
+        .parent()
+        .map(|parent| parent == path)
+        .unwrap_or(false)
+    {
+        path.clone()
+    } else {
+        bundle.clone()
+    };
 
-            if let Some(parent) = bundle.parent()
-                && parent
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .map(|n| n.eq_ignore_ascii_case("Game"))
-                    .unwrap_or(false)
-            {
-                candidate = parent.to_path_buf();
-            }
-
-            return Some(candidate);
-        }
-
-        if let Some(parent) = search_root.parent() {
-            search_root = parent.to_path_buf();
-        } else {
-            break;
-        }
+    if let Some(parent) = bundle.parent()
+        && parent
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|n| n.eq_ignore_ascii_case("Game"))
+            .unwrap_or(false)
+    {
+        candidate = parent.to_path_buf();
     }
 
-    None
+    Some(candidate)
+}
+
+#[cfg(target_os = "macos")]
+fn find_balatro_love_in_ancestor(dir: &Path) -> Option<PathBuf> {
+    if is_app_bundle(dir) {
+        return find_balatro_love(dir, MAX_BUNDLE_SEARCH_DEPTH);
+    }
+
+    let direct = dir.join("Balatro.love");
+    direct.is_file().then_some(direct)
 }
 
 #[cfg(target_os = "macos")]
@@ -475,6 +481,53 @@ mod tests {
             path: dir.path().join("nonexistent"),
         };
         assert!(!balatro.is_valid());
+    }
+
+    #[cfg(target_os = "macos")]
+    fn make_bundle(dir: &Path) -> PathBuf {
+        let resources = dir.join("Balatro.app/Contents/Resources");
+        fs::create_dir_all(&resources).unwrap();
+        fs::create_dir_all(dir.join("Balatro.app/Contents/MacOS")).unwrap();
+        fs::write(resources.join("Balatro.love"), b"love").unwrap();
+        dir.join("Balatro.app")
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn test_custom_path_missing_does_not_search_parents() {
+        let root = tempdir().unwrap();
+        make_bundle(&root.path().join("other"));
+        let missing = root.path().join("unmounted/steamapps/common/Balatro");
+        assert!(Balatro::from_custom_path(missing).is_none());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn test_custom_path_ignores_sibling_folders() {
+        let root = tempdir().unwrap();
+        make_bundle(&root.path().join("other"));
+        let picked = root.path().join("picked");
+        fs::create_dir_all(&picked).unwrap();
+        assert!(Balatro::from_custom_path(picked).is_none());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn test_custom_path_game_folder() {
+        let root = tempdir().unwrap();
+        let game = root.path().join("Balatro");
+        make_bundle(&game);
+        let balatro = Balatro::from_custom_path(game.clone()).unwrap();
+        assert_eq!(balatro.path, game);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn test_custom_path_inside_bundle() {
+        let root = tempdir().unwrap();
+        let bundle = make_bundle(&root.path().join("Balatro"));
+        let balatro = Balatro::from_custom_path(bundle.join("Contents/MacOS")).unwrap();
+        assert_eq!(balatro.path, bundle);
     }
 
     #[test]
